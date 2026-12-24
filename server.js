@@ -83,6 +83,13 @@ function hostAllowed(hostname) {
   return false;
 }
 
+/* GitHub hosts everything, so only the AutoEq measurements pass there */
+function urlAllowed(u) {
+  if (u.hostname === 'raw.githubusercontent.com')
+    return /^\/jaakkopasanen\/AutoEq\/[0-9a-f]{40}\/measurements\//.test(u.pathname);
+  return hostAllowed(u.hostname);
+}
+
 function refreshWhitelist() {
   return proxyFetch(SITES_URL, 60 * 60 * 1000).then(({ body }) => {
     const sites = JSON.parse(body.toString('utf8'));
@@ -141,7 +148,7 @@ async function upstream(url, { timeout = 15000 } = {}) {
       /* every hop must re-pass the same gates as the original request —
          otherwise one open redirect turns the proxy into an intranet pivot */
       if (loc.protocol !== 'https:') throw new Error(`insecure redirect to ${loc.protocol}//${loc.host}`);
-      if (!hostAllowed(loc.hostname)) throw new Error(`redirect host not allowed: ${loc.hostname}`);
+      if (!urlAllowed(loc)) throw new Error(`redirect host not allowed: ${loc.hostname}`);
       target = loc.href;
       continue;
     }
@@ -156,7 +163,7 @@ async function proxyFetch(url, ttlMs) {
   if (hit && Date.now() - hit.t < ttlMs) return { body: Buffer.from(hit.b64, 'base64'), ct: hit.ct, cached: true };
   try {
     const body = await upstream(url);
-    const ct = url.endsWith('.txt') ? 'text/plain; charset=utf-8' :
+    const ct = /\.(txt|csv)$/.test(url) ? 'text/plain; charset=utf-8' :
       /\.json($|\?)/.test(url) ? 'application/json; charset=utf-8' :
       (hit && hit.ct) || 'application/octet-stream';
     cacheWrite(url, { t: Date.now(), ct, b64: body.toString('base64') });
@@ -435,7 +442,7 @@ Self-hosted, zero-dependency Node app; the page is a PWA and works offline.
 
 - [GET /api/sites](${o}/api/sites): reviewer/database index - every supported squig site with its db folders and measurement rigs.
 - [GET /api/model?name=...](${o}/api/model?name=X): aggregate lookup - scans every reviewer catalog for a model and returns per-match reviewer, rig, brand/model, measurement file and L/R channel curves as [freq, dB] pairs. Options: data=0 (metadata only), limit (default 40, max 200), types=IEMs,Headphones, books=cached (scan only cached catalogs, zero upstream).
-- [GET /api/fetch?u=...](${o}/api/fetch?u=X): cached proxy for whitelisted squig.link / hangout.audio URLs (https only, disk-cached, stale-serving).
+- [GET /api/fetch?u=...](${o}/api/fetch?u=X): cached proxy for whitelisted squig.link / hangout.audio URLs and AutoEq measurement files (https only, disk-cached, stale-serving).
 - [GET /healthz](${o}/healthz): liveness.
 
 Measurement data © the respective squig.link reviewers, proxied from their public phone books and measurement .txt files.
@@ -478,9 +485,9 @@ const server = http.createServer(async (req, res) => {
       try { parsed = new URL(target); } catch { return send(res, 400, 'bad u', { 'Content-Type': 'text/plain' }); }
       if (parsed.protocol !== 'https:')
         return send(res, 400, 'https only', { 'Content-Type': 'text/plain' });
-      if (!hostAllowed(parsed.hostname))
+      if (!urlAllowed(parsed))
         return send(res, 403, 'host not allowed', { 'Content-Type': 'text/plain' });
-      const ttl = /\.txt($|\?)/.test(parsed.pathname) ? TTL_TXT : TTL_BOOK;
+      const ttl = /\.(txt|csv)($|\?)/.test(parsed.pathname) ? TTL_TXT : TTL_BOOK;
       /* fetch/cache the PARSED url: canonical cache keys, and what was
          validated is exactly what gets dialed */
       const { body, ct, cached, stale } = await proxyFetch(parsed.href, ttl);

@@ -4,6 +4,7 @@ import { matchRms } from './eq-core.js';
 import { fitScore, harmanScore, bandDiffs, rankByFit, sampleEvenly, csvRow } from './score-core.js';
 import { smoothCurve } from './fr-core.js';
 import { eqGridFor } from './eq-panel.js';
+import { t } from './i18n.js';
 
 const $ = s => document.querySelector(s);
 const PARALLEL = 6;  // requests stay gentle on the reviewers' sites
@@ -16,10 +17,11 @@ let job = null;      // {stop} while a scan runs
 
 /* what curves can be compared to. load(rig) gives the version for that rig */
 function goals() {
-  const refs = ctx.targets().map(t => ({
-    id: `t:${t.id}`, label: t.label, on: t.on, rigs: Object.keys(t.rigs),
-    load: rig => t.load(t.rigs[rig] ? rig : Object.keys(t.rigs)[0]),
-    harman: (rig, type) => HARMAN[t.id]?.[0] === rig && type !== 'Earbuds' ? HARMAN[t.id][1] : null,
+  const refs = ctx.targets().map(ref => ({
+    id: `t:${ref.id}`, label: ref.label, on: ref.on, rigs: Object.keys(ref.rigs),
+    load: rig => ref.load(ref.rigs[rig] ? rig : Object.keys(ref.rigs)[0]),
+    /* not for earbuds, nor for AutoEq dbs measured on other rigs than Harman's */
+    harman: (rig, db) => HARMAN[ref.id]?.[0] === rig && db.type !== 'Earbuds' && db.harman !== false ? HARMAN[ref.id][1] : null,
   }));
   const curves = [...ctx.S.active.values()].map(a => ({
     id: `c:${a.item.id}`, label: `${a.num} · ${a.item.disp} — ${a.item.db.name}`, itemId: a.item.id,
@@ -34,14 +36,20 @@ let gen = 0, timer = 0;
 /* called after every chart render; a drag renders many times a second */
 export function renderMatch() { clearTimeout(timer); timer = setTimeout(draw, 60); }
 
+/* kept as a function so a language switch can write it again */
+let note = null;
+function setNote(fn) { note = fn; $('#rk-note').textContent = fn(); }
+
 async function draw() {
+  if (note) setNote(note);
   const mine = ++gen, sel = $('#mt-goal'), gs = goals(), keep = sel.value;
   sel.textContent = '';
   for (const g of gs) sel.append(ctx.el('option', { value: g.id, text: g.label }));
   if (sel.dataset.picked && gs.some(g => g.id === keep)) sel.value = keep;
   else {
     const rigs = new Set([...ctx.S.active.values()].filter(ctx.visible).map(ctx.rigOf));
-    const fits = g => !rigs.size || g.rigs.some(r => rigs.has(r));
+    const alone = ctx.S.active.size === 1; // a lone curve compared to itself says nothing
+    const fits = g => !(alone && g.itemId) && (!rigs.size || g.rigs.some(r => rigs.has(r)));
     sel.value = (gs.find(g => g.on && fits(g)) || gs.find(fits) || gs[0])?.id ?? '';
   }
   const goal = goalNow();
@@ -67,19 +75,19 @@ function scoreRow(a, rig, target, goal) {
   const eq = eqGridFor(a.item.id);
   const vals = eq ? a.grid.map((v, i) => v + eq[i]) : a.grid;
   const before = fitScore(matchRms(a.grid, target, GRID)), rms = matchRms(vals, target, GRID);
-  const kind = goal.rigs.includes(rig) && a.grid.full ? goal.harman(rig, a.item.db.type) : null;
+  const kind = goal.rigs.includes(rig) && a.grid.full ? goal.harman(rig, a.item.db) : null;
   const harman = v => Math.max(0, Math.min(100, Math.round(harmanScore(v, target, GRID, kind))));
 
-  const facts = [`OFF BY ${rms.toFixed(1)} dB`];
-  if (kind) facts.push(`HARMAN PREFERENCE ${eq ? `${harman(a.grid)} → ` : ''}${harman(vals)}`);
-  if (!goal.rigs.includes(rig)) facts.push('DIFFERENT RIG — ROUGH GUIDE ONLY');
+  const facts = [t('OFF BY {db} dB', { db: rms.toFixed(1) })];
+  if (kind) facts.push(t('HARMAN PREFERENCE {s}', { s: `${eq ? `${harman(a.grid)} → ` : ''}${harman(vals)}` }));
+  if (!goal.rigs.includes(rig)) facts.push(t('DIFFERENT RIG — ROUGH GUIDE ONLY'));
 
   const diffs = bandDiffs(vals, target, GRID, BANDS);
   return el('div', { class: 'mt-row' }, [
     el('div', { class: 'mt-head' }, [
       el('span', { class: 'sw', style: `background:${a.color}` }),
       el('span', { class: 'mt-name', text: `${a.item.disp} — ${a.item.db.name}` }),
-      el('span', { class: 'mt-score', text: eq ? `${before} → ${fitScore(rms)}` : String(before), 'aria-label': eq ? `Match ${before} out of 100, ${fitScore(rms)} with EQ` : `Match ${before} out of 100` }),
+      el('span', { class: 'mt-score', text: eq ? `${before} → ${fitScore(rms)}` : String(before), 'aria-label': eq ? t('Match {s} out of 100, {eq} with EQ', { s: before, eq: fitScore(rms) }) : t('Match {s} out of 100', { s: before }) }),
     ]),
     el('div', { class: 'mt-facts', text: facts.join(' · ') }),
     el('div', { class: 'mt-bands' }, BANDS.map(([, , full, short], i) => {
@@ -87,8 +95,8 @@ function scoreRow(a, rig, target, goal) {
       const side = Math.abs(d) < 1 ? 'ok' : d > 0 ? 'more' : 'less';
       return el('span', {
         class: `mt-band ${side}`, style: `--a:${Math.round(Math.min(1, Math.abs(d) / 6) * 60)}%`,
-        title: `${full}: ${signed(d)} dB`,
-      }, [el('small', { text: short }), signed(d)]);
+        title: `${t(full)}: ${signed(d)} dB`,
+      }, [el('small', { text: t(short) }), signed(d)]);
     })),
   ]);
 }
@@ -103,13 +111,13 @@ async function runRank() {
     && words.every(w => `${it.fullName} ${it.db.name}`.toLowerCase().includes(w)));
   if (!pool.length) {
     ranked = []; renderRanked(null);
-    $('#rk-note').textContent = words.length ? 'NO MODELS MATCH THIS FILTER.' : `NO ${goal.rigs.join(' / ').toUpperCase()} DATABASE IS ENABLED.`;
+    setNote(() => words.length ? t('NO MODELS MATCH THIS FILTER.') : t('NO {rig} DATABASE IS ENABLED.', { rig: goal.rigs.join(' / ').toUpperCase() }));
     return;
   }
   const list = sampleEvenly(pool, Number($('#rk-n').value));
   const me = job = { stop: false };
   const btn = $('#rk-go');
-  btn.textContent = 'STOP';
+  btn.textContent = t('STOP');
   const found = [];
   let next = 0, done = 0;
   const work = async () => {
@@ -117,7 +125,7 @@ async function runRank() {
       const it = list[next++];
       try { found.push({ it, vals: await ctx.measure(it) }); } catch { /* listed, but the file is missing */ }
       done++;
-      $('#rk-note').textContent = `MEASURING ${done} / ${list.length}…`;
+      setNote(() => t('MEASURING {i} / {n}…', { i: done, n: list.length }));
     }
   };
   try {
@@ -128,7 +136,7 @@ async function runRank() {
       const some = found.filter(x => ctx.rigOfItem(x.it) === rig);
       if (!some.length) continue;
       const target = await goal.load(rig).catch(() => null);
-      if (!target?.length) { ctx.toast('TARGET DID NOT LOAD — TRY AGAIN', true); continue; }
+      if (!target?.length) { ctx.toast(t('TARGET DID NOT LOAD — TRY AGAIN'), true); continue; }
       out.push(...rankByFit(some, target, ctx.GRID).map(x => ({
         it: x.it, rig, rms: x.rms, bands: bandDiffs(smoothCurve(x.vals, 4), target, ctx.GRID, ctx.BANDS),
       })));
@@ -136,12 +144,15 @@ async function runRank() {
     ranked = out.sort((a, b) => a.rms - b.rms);
     renderRanked(goal);
     const failed = done - found.length;
-    $('#rk-note').textContent = `${me.stop ? 'STOPPED — ' : ''}${ranked.length} OF ${pool.length} MODELS SCORED`
-      + (failed ? ` · ${failed} HAD NO DATA` : '')
-      + (pool.length > list.length ? ' · RAISE THE LIMIT OR ADD A FILTER TO COVER MORE' : '');
+    setNote(() => [
+      me.stop && t('STOPPED'),
+      t('{n} OF {all} MODELS SCORED', { n: ranked.length, all: pool.length }),
+      failed && t('{n} HAD NO DATA', { n: failed }),
+      pool.length > list.length && t('RAISE THE LIMIT OR ADD A FILTER TO COVER MORE'),
+    ].filter(Boolean).join(' · '));
   } finally {
     job = null;
-    btn.textContent = 'RANK';
+    btn.textContent = t('RANK');
   }
 }
 
@@ -153,7 +164,7 @@ function renderRanked(goal) {
     el('span', { class: 'rk-pos', text: String(i + 1) }),
     el('button', {
       class: 'lib-add', type: 'button', text: S.active.has(r.it.id) ? '✓' : '+',
-      'aria-label': `Overlay ${r.it.fullName} from ${r.it.db.name}`,
+      'aria-label': t('Overlay {model} from {reviewer}', { model: r.it.fullName, reviewer: r.it.db.name }),
       onclick: async e => { const b = e.currentTarget; await ctx.add(r.it); b.textContent = S.active.has(r.it.id) ? '✓' : '+'; },
     }),
     el('span', { class: 'lib-name' }, [r.it.fullName, el('small', { text: ` ${r.it.db.name}` })]),

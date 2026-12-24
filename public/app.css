@@ -499,3 +499,10 @@ output { font-family: var(--mono); font-weight: 700; font-size: 11px; min-width:
 .rk-list .lib-item { padding-left: 12px; }
 .rk-pos { flex: 0 0 20px; text-align: right; font: 700 10px var(--mono, 'Space Grotesk', monospace); color: var(--ink-soft); }
 .rk-list small { color: var(--ink-soft); }
+
+/* phones: keep the three header buttons on the logo's row */
+@media (max-width: 480px) {
+  .hdr-actions { gap: 6px; }
+  .hdr-actions .btn { padding: 7px 5px; font-size: 10px; }
+  .brand-sq, .brand-word { padding: 6px; font-size: 13px; }
+}

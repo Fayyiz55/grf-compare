@@ -65,6 +65,8 @@ SITE_ORIGIN=https://example.com/grf HOME_URL=/ node server.js
 - Toggle multiple reviewer databases at once (124 squig sites supported)
 - One searchable library across every enabled database
 - **Match Matrix**: which reviewers measured each model — `OVERLAY n` draws one curve per reviewer
+- **About 3,300 more models from [AutoEq](https://github.com/jaakkopasanen/AutoEq)**: oratory1990, RTINGS.com, Innerfidelity, Headphone.com Legacy, HypetheSonics and Kuulokenurkka, listed beside the squig.link reviewers
+- **English and Malay**: switch with the BM / EN button, or link to a language with `?lang=ms` or `?lang=en`
 - Rig filter (711 / 5128) + multi-select reference targets (Harman IE 2019, JM-1 DF, …)
 - squig.link-style SVG chart: normalization for fair rig comparison, smoothing, ±dB zoom, crosshair inspector
 - **Equalizer**: AutoEQ any curve toward a reference target or another model on the graph, then fine-tune by dragging the numbered points (or focus one and use the arrow keys); undo/redo included
@@ -76,6 +78,15 @@ SITE_ORIGIN=https://example.com/grf HOME_URL=/ node server.js
 ## Data
 
 Proxied and cached straight from squig.link: site list → catalog → L/R channel files → one normalized grid, fair across rigs.
+
+AutoEq measurements come from its GitHub repository. `public/autoeq.json` holds only the model names and the exact AutoEq version they belong to; each curve is fetched when you open it. Older in-ear data measured on a HEAD acoustics HMS II.3 is marked `HMS`, because it does not line up with 711 or 5128 targets. To pick up new AutoEq models:
+
+```bash
+git clone --depth 1 --filter=blob:none --no-checkout https://github.com/jaakkopasanen/AutoEq /tmp/AutoEq
+node scripts/build-autoeq-index.mjs /tmp/AutoEq
+```
+
+Interface texts live in `public/i18n.js`, with the English text as the key. `test/i18n.test.mjs` fails when a text has no Malay translation.
 
 ### HTTP API
 
@@ -110,9 +121,9 @@ Manual step per deployment: verify the site in Google Search Console and submit 
 ## Tests
 
 ```bash
-node test/fr-core.test.mjs && node test/eq-core.test.mjs && node test/score-core.test.mjs && node test/icons.test.mjs && node test/server.smoke.mjs
+node test/fr-core.test.mjs && node test/eq-core.test.mjs && node test/score-core.test.mjs && node test/i18n.test.mjs && node test/icons.test.mjs && node test/server.smoke.mjs
 ```
 
 ## Credits
 
-The filter formulas, EQ file formats and the first stage of AutoEQ are adapted from [IEMunity](https://github.com/getnotroll-hub/iemunity) (MIT; notice kept in `public/eq-core.js`). Measurements belong to the reviewers who published them.
+The filter formulas, EQ file formats and the first stage of AutoEQ are adapted from [IEMunity](https://github.com/getnotroll-hub/iemunity) (MIT; notice kept in `public/eq-core.js`). The extra headphone measurements are collected by [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT, © 2018-2022 Jaakko Pasanen). Measurements belong to the reviewers who published them.

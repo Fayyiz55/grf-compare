@@ -6,6 +6,7 @@ import { buildGrid, parseTsv, interpToGrid, valueOnGrid, avgPower, smoothCurve }
 import { initEq, renderEq, eqGridFor, hasEq, isEqTarget, eqShareState, adoptEqShare } from './eq-panel.js';
 import { initMatch, renderMatch } from './match-panel.js';
 import { initListen, syncListen } from './listen.js';
+import { t, initI18n } from './i18n.js';
 
 /* ---------------- helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -49,6 +50,7 @@ const FEATURED = {
   ],
   HEADPHONE: [
     { name: 'Super* Review', type: 'Headphones' },
+    { name: 'oratory1990', type: 'Headphones' },
     { name: 'boizoff', type: 'Headphones' },
     { name: 'Earphones Archive (headphones)', type: '5128' },
   ],
@@ -100,12 +102,18 @@ const TARGETS = [
     rigs: { 'hp': ['Diffuse Field Target', 'https://squig.link/data/'] },
   },
 ];
-/* rig class of a db type: IEMs/Earbuds ride 711-style couplers, '5128' dbs
-   ride the GRAS 5128, dedicated Headphones dbs get no IEM target */
-const rigClass = t => t === '5128' ? '5128' : t === 'Headphones' ? 'hp' : '711';
+/* rig class of a db: AutoEq dbs name theirs. On squig.link the type tells:
+   IEMs/Earbuds ride 711-style couplers, '5128' dbs ride the GRAS 5128,
+   dedicated Headphones dbs get no IEM target */
+const rigClass = db => db.rig || (db.type === '5128' ? '5128' : db.type === 'Headphones' ? 'hp' : '711');
+/* short chip text for a db's rig */
+const rigLabel = db => {
+  const r = rigClass(db);
+  return r === 'hms' ? 'HMS' : r === 'hp' ? 'HP' : r === '711' && db.type === 'Earbuds' ? 'EAR' : r;
+};
 /* does an active curve pass the current rig filter? ('all' shows everything,
    including headphone rigs; a specific rig hides the rest) */
-const rigMatch = a => S.settings.rig === 'all' || rigClass(a.item.db.type) === S.settings.rig;
+const rigMatch = a => S.settings.rig === 'all' || rigClass(a.item.db) === S.settings.rig;
 
 /* browse category — squig.link's IEM / HEADPHONES / EARBUDS split.
    '5128' dbs are in-ear rigs unless the folder path says headphones. */
@@ -172,12 +180,40 @@ function loadSites() {
       }
       si++;
     }
+    return loadAutoEq();
   });
 }
+
+/* reviewers outside squig.link, via the AutoEq project. The list ships with the
+   app; curves come from the same commit, so names and files always match. */
+async function loadAutoEq() {
+  const index = await apiJson('./autoeq.json').catch(() => null);
+  if (!index) return; // squig.link still works without it
+  index.dbs.forEach((d, i) => S.dbs.push({
+    key: `aeq:${d.name}|${d.type}|${d.rig}`,
+    name: d.name, type: d.type, rig: d.rig, harman: d.harman, folder: '', delta: false,
+    revColor: REV_COLORS[(S.sites.length + i) % REV_COLORS.length],
+    autoeq: Object.entries(d.dirs).flatMap(([dir, models]) => models.map(model => ({
+      model,
+      url: `https://raw.githubusercontent.com/jaakkopasanen/AutoEq/${index.commit}/measurements/${`${dir}/${model}.csv`.split('/').map(encodeURIComponent).join('/')}`,
+    }))),
+  }));
+}
+
+/* AutoEq has one name per model: the brand is its first word, or more for
+   "Bang & Olufsen", "Campfire Audio" and the names listed here */
+const BRAND = /^((?:Dan Clark Audio|House of Marley|Altec Lansing|Audio Zenith|Cooler Master|Cosmic Ears|Empire Ears|Harman Kardon|Kiwi Ears|Mark Levinson|Santa Cruz|SOL REPUBLIC|Steven Slate|Tin HiFi|Turtle Beach|Ultimate Ears|Under Armour|Unique Melody|Venture Electronics|Vision Ears|Warwick Acoustics|\S+ Audio|\S+ & \S+)(?= )|\S+)\s*(.*)$/;
 
 /* expand phone_book into flat item list for one db */
 function itemsForDb(db, book) {
   const out = [];
+  if (db.autoeq) {
+    for (const { model, url } of db.autoeq) {
+      const [, brand, disp] = model.match(BRAND);
+      out.push(Object.assign(mkItem(db, brand, disp || brand, model), { url, fullName: model }));
+    }
+    return out;
+  }
   for (const brand of book) {
     if (!brand || !brand.name || !Array.isArray(brand.phones)) continue;
     for (const ph of brand.phones) {
@@ -221,6 +257,7 @@ function itemsForDb(db, book) {
 }
 
 async function ensureBook(db) {
+  if (db.autoeq) { S.books.set(db.key, []); return []; }
   if (S.books.has(db.key)) return S.books.get(db.key);
   const book = await apiJson(`./api/fetch?u=${encodeURIComponent(db.base + db.folder + 'data/phone_book.json')}`);
   S.books.set(db.key, Array.isArray(book) ? book : []);
@@ -233,7 +270,9 @@ async function measurementFor(it) {
   if (measCache.has(it.id)) return measCache.get(it.id);
   const load = (async () => {
     const txt = suffix => apiText(`./api/fetch?u=${encodeURIComponent(it.txtBase + suffix)}`).catch(() => null);
-    const [l, r] = await Promise.all([txt('%20L.txt'), txt('%20R.txt')]);
+    const [l, r] = it.url
+      ? [await apiText(`./api/fetch?u=${encodeURIComponent(it.url)}`), null] // one averaged file
+      : await Promise.all([txt('%20L.txt'), txt('%20R.txt')]);
     const curves = [];
     /* interpToGrid extends short files flat; `full` notes whether the data
        really spans the range the Harman score needs */
@@ -304,7 +343,8 @@ function renderReviewers() {
         el('span', { class: 'rev-check' }),
         el('span', { class: 'sw', style: `background:${db.revColor}` }),
         el('span', { class: 'rev-name', text: name }),
-        el('span', { class: `chip ${RIG_CHIP(db.type)} shadow-sw-1`, text: db.type === '5128' ? '5128' : db.type.toUpperCase() }),
+        el('span', { class: `chip ${RIG_CHIP(db.type)} shadow-sw-1`, text: db.type === '5128' ? '5128' : t(db.type.toUpperCase()) }),
+        db.rig && db.rig !== 'hp' && db.rig !== '711' && db.type !== '5128' ? el('span', { class: 'chip shadow-sw-1', text: rigClass(db).toUpperCase() }) : null,
         db.delta ? el('span', { class: 'chip chip-ink shadow-sw-1', text: 'Δ' }) : null,
         cnt != null ? el('span', { class: 'count', text: String(cnt) }) : null,
       ].filter(Boolean));
@@ -331,7 +371,7 @@ async function toggleDb(db) {
     persist();
     return;
   }
-  if (S.enabled.size >= 8) { toast('MAX 8 DATABASES — CLEAR ONE FIRST', true); return; }
+  if (S.enabled.size >= 8) { toast(t('MAX 8 DATABASES — CLEAR ONE FIRST'), true); return; }
   busy(true);
   try {
     const book = await ensureBook(db);
@@ -340,7 +380,7 @@ async function toggleDb(db) {
     renderReviewers(); renderLibrary($('#q').value); renderLegend(); renderChart();
     persist();
   } catch (e) {
-    toast(`FAILED TO LOAD ${db.name.toUpperCase()} — RETRY`, true);
+    toast(t('FAILED TO LOAD {db} — RETRY', { db: db.name.toUpperCase() }), true);
     renderReviewers();
   } finally { busy(false); }
 }
@@ -373,7 +413,7 @@ function renderLibrary(q) {
 
 function renderFlatList(q, body) {
   const items = filteredItems(q);
-  $('#lib-count').textContent = items.length >= 250 ? '250+ MATCHES' : `${items.length} SHOWN`;
+  $('#lib-count').textContent = items.length >= 250 ? t('250+ MATCHES') : t('{n} SHOWN', { n: items.length });
 
   // group by brand; render collapsibles, but render rows only for open groups
   const groups = new Map();
@@ -402,10 +442,10 @@ function renderFlatList(q, body) {
   if (!items.length) {
     const anyInCat = S.dbs.some(db => S.enabled.has(db.key) && dbCategory(db) === S.settings.cat);
     body.append(el('div', { class: 'lib-more', text: anyInCat
-      ? 'NO MATCHES IN ENABLED DATABASES.'
-      : `NO ${S.settings.cat} DATABASE ENABLED — OPEN THE REVIEWERS TAB.` }));
+      ? t('NO MATCHES IN ENABLED DATABASES.')
+      : t('NO {cat} DATABASE ENABLED — OPEN THE REVIEWERS TAB.', { cat: t(S.settings.cat) }) }));
   } else if (!openSome) {
-    body.prepend(el('div', { class: 'lib-more', text: 'TAP A BRAND TO OPEN, THEN “+” TO OVERLAY A CURVE.' }));
+    body.prepend(el('div', { class: 'lib-more', text: t('TAP A BRAND TO OPEN, THEN “+” TO OVERLAY A CURVE.') }));
   }
 }
 
@@ -424,7 +464,7 @@ function renderBrandIndex() {
       el('span', { class: 'count', text: String(n) }),
     ]));
   }
-  if (!counts.size) host.append(el('div', { class: 'lib-more', text: 'NOTHING HERE YET — ENABLE A DATABASE.' }));
+  if (!counts.size) host.append(el('div', { class: 'lib-more', text: t('NOTHING HERE YET — ENABLE A DATABASE.') }));
 }
 
 function jumpToBrand(brand) {
@@ -449,14 +489,14 @@ function renderRows(its) {
     const row = el('div', { class: 'lib-item' }, [
       el('button', {
         class: 'lib-add' + (busyRow ? ' busy' : ''),
-        title: `Overlay ${it.fullName} (${it.db.name})`,
-        'aria-label': `Overlay ${it.fullName} from ${it.db.name}`,
+        title: t('Overlay {model} from {reviewer}', { model: it.fullName, reviewer: it.db.name }),
+        'aria-label': t('Overlay {model} from {reviewer}', { model: it.fullName, reviewer: it.db.name }),
         text: act ? '✓' : '+',
         onclick: e => activateItem(it, e.currentTarget),
       }),
       el('span', { class: 'lib-name', text: it.disp }),
       el('span', { class: 'sw', style: `background:${it.db.revColor}`, title: it.db.name }),
-      el('span', { class: `chip ${RIG_CHIP(it.db.type)}`, text: it.db.type === '5128' ? '5128' : it.db.type === 'IEMs' ? '711' : it.db.type.slice(0, 3).toUpperCase() }),
+      el('span', { class: `chip ${RIG_CHIP(it.db.type)}`, text: rigLabel(it.db) }),
     ]);
     frag.append(row);
   }
@@ -482,8 +522,8 @@ function renderMatrix(q, body) {
     .sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))
     .slice(0, 120);
 
-  $('#lib-count').textContent = `${rows.length} MODELS`;
-  if (!rows.length) { body.append(el('div', { class: 'lib-more', text: 'NO MATCHES.' })); return; }
+  $('#lib-count').textContent = t('{n} MODELS', { n: rows.length });
+  if (!rows.length) { body.append(el('div', { class: 'lib-more', text: t('NO MATCHES.') })); return; }
 
   for (const [key, byRev] of rows) {
     const rep = [...byRev.values()][0];
@@ -494,14 +534,14 @@ function renderMatrix(q, body) {
         el('span', { class: 'mx-name', text: rep.fullName.toUpperCase() }),
         el('button', {
           class: 'btn btn-mini shadow-sw-1',
-          title: 'Overlay one curve per reviewer — mixed-reviewer comparison',
-          text: `OVERLAY ${byRev.size}`,
+          title: t('Overlay one curve per reviewer — mixed-reviewer comparison'),
+          text: t('OVERLAY {n}', { n: byRev.size }),
           onclick: () => overlayAll([...byRev.values()]),
         }),
       ]),
       el('div', { class: 'mx-revs' }, [
         ...[...byRev.entries()].map(([rev, it]) =>
-          el('span', { class: 'chip shadow-sw-1', text: `${rev} · ${it.db.type === '5128' ? '5128' : it.db.type === 'IEMs' ? '711' : it.db.type.slice(0, 3).toUpperCase()}` })),
+          el('span', { class: 'chip shadow-sw-1', text: `${rev} · ${rigLabel(it.db)}` })),
       ]),
       el('div', { class: 'mx-revs' }, chipEls),
     ]));
@@ -523,8 +563,8 @@ async function overlayAll(items) {
   }
   busy(false);
   renderLibrary($('#q').value); renderLegend(); renderChart();
-  if (failed) toast(`${added} OVERLAID · ${failed} FAILED`, failed && !added);
-  else toast(`${added} CURVES FROM ${new Set(items.map(i => i.db.name)).size} REVIEWERS`);
+  if (failed) toast(t('{n} OVERLAID · {bad} FAILED', { n: added, bad: failed }), failed && !added);
+  else toast(t('{n} CURVES FROM {r} REVIEWERS', { n: added, r: new Set(items.map(i => i.db.name)).size }));
 }
 
 function nextColor() {
@@ -540,14 +580,14 @@ async function activateItem(it, btn) {
     persist();
     return;
   }
-  if (S.active.size >= MAX_ACTIVE) { toast(`MAX ${MAX_ACTIVE} CURVES`, true); return; }
+  if (S.active.size >= MAX_ACTIVE) { toast(t('MAX {n} CURVES', { n: MAX_ACTIVE }), true); return; }
   if (btn) btn.classList.add('busy');
   try {
     const grid = await measurementFor(it);
     S.active.set(it.id, { item: it, color: nextColor(), grid, num: S.active.size + 1 });
     if (btn) btn.textContent = '✓';
   } catch (e) {
-    toast(`NO MEASUREMENT FOR ${it.disp.toUpperCase()} @ ${it.db.name.toUpperCase()}`, true);
+    toast(t('NO MEASUREMENT FOR {model} @ {db}', { model: it.disp.toUpperCase(), db: it.db.name.toUpperCase() }), true);
   } finally {
     if (btn) btn.classList.remove('busy');
     renderLibrary($('#q').value); renderLegend(); renderChart();
@@ -578,9 +618,9 @@ function renderLegend() {
   for (const fam of selT) {
     const off = S.tgtOff.has(fam.id);
     tbody.append(el('tr', { class: off ? 'dim' : '' }, [
-      el('td', {}, [el('span', { class: 'sw sw-dash', title: 'Reference target' })]),
+      el('td', {}, [el('span', { class: 'sw sw-dash', title: t('Reference target') })]),
       el('td', { class: 'lg-num' }),
-      el('td', { text: 'TARGET' }),
+      el('td', { text: t('TARGET') }),
       el('td', { text: fam.label }),
       el('td', {}, Object.keys(fam.rigs).map(r => el('span', {
         class: `chip shadow-sw-1 ${r === '5128' ? 'chip-gold' : r === 'hp' ? 'chip-green' : 'chip-blue'}`,
@@ -588,7 +628,7 @@ function renderLegend() {
       }))),
       el('td', {}, [
         el('button', {
-          class: 'lg-eye' + (off ? ' off' : ''), title: 'Show / hide target',
+          class: 'lg-eye' + (off ? ' off' : ''), title: t('Show / hide target'),
           text: off ? '○' : '●',
           onclick: () => {
             if (S.tgtOff.has(fam.id)) S.tgtOff.delete(fam.id); else S.tgtOff.add(fam.id);
@@ -596,7 +636,7 @@ function renderLegend() {
           },
         }),
         el('button', {
-          class: 'lg-x', title: 'Remove target',
+          class: 'lg-x', title: t('Remove target'),
           text: '✕',
           onclick: () => toggleTarget(fam.id),
           style: 'margin-left:6px',
@@ -615,15 +655,15 @@ function renderLegend() {
       el('td', { class: 'lg-num', text: String(a.num) }),
       el('td', { text: a.item.db.name }),
       el('td', {}, [a.item.disp, hasEq(a.item.id) ? el('span', { class: 'chip chip-ink eq-tag', text: 'EQ' }) : ''].filter(Boolean)),
-      el('td', {}, [el('span', { class: `chip ${RIG_CHIP(a.item.db.type)}`, text: a.item.db.type === 'IEMs' ? '711' : a.item.db.type })]),
+      el('td', {}, [el('span', { class: `chip ${RIG_CHIP(a.item.db.type)}`, text: rigLabel(a.item.db) })]),
       el('td', {}, [
         el('button', {
-          class: 'lg-eye' + (a.off ? ' off' : ''), title: 'Show / hide',
+          class: 'lg-eye' + (a.off ? ' off' : ''), title: t('Show / hide'),
           text: a.off ? '○' : '●',
           onclick: () => { a.off = !a.off; renderLegend(); renderChart(); },
         }),
         el('button', {
-          class: 'lg-x', title: 'Remove',
+          class: 'lg-x', title: t('Remove'),
           text: '✕',
           onclick: () => { S.active.delete(a.item.id); renormalizeNums(); renderLibrary($('#q').value); renderLegend(); renderChart(); persist(); },
           style: 'margin-left:6px',
@@ -649,7 +689,7 @@ function syncRigSeg() {
   for (const a of S.active.values()) {
     if (a.off) continue;
     on++;
-    const r = rigClass(a.item.db.type);
+    const r = rigClass(a.item.db);
     counts.set(r, (counts.get(r) || 0) + 1);
   }
   for (const b of document.querySelectorAll('#rig-seg button')) {
@@ -657,7 +697,7 @@ function syncRigSeg() {
     b.classList.toggle('on', S.settings.rig === r);
     const n = r === 'all' ? on : (counts.get(r) || 0);
     b.textContent = r === 'all'
-      ? `ALL${n ? ` · ${n}` : ''}`
+      ? `${t('ALL')}${n ? ` · ${n}` : ''}`
       : `${r.toUpperCase()}${n ? ` ×${n}` : ''}`;
   }
 }
@@ -731,18 +771,19 @@ function renderChart() {
   }
   /* zero line (normalization frequency level) */
   svg.append(mk('line', { x1: PAD.l, y1: y(0), x2: W - PAD.r, y2: y(0), stroke: 'var(--grid-strong)', 'stroke-width': 2 }));
-  svg.append(mkt({ x: PAD.l + 4, y: y(0) - 4, 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, `NORMALIZED @ ${fmtHz(S.settings.nf)}`));
+  svg.append(mkt({ x: PAD.l + 4, y: y(0) - 4, 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, t('NORMALIZED @ {f}', { f: fmtHz(S.settings.nf) })));
 
   /* "measured on" tag, top-right like squig.link */
   const rigsInPlay = new Set();
-  for (const a of S.active.values()) if (!a.off && rigMatch(a)) rigsInPlay.add(rigClass(a.item.db.type));
-  const rigName = r => r === '711' ? 'CLONE IEC 711' : r === '5128' ? 'GRAS 5128' : 'HEADPHONE RIGS';
+  for (const a of S.active.values()) if (!a.off && rigMatch(a)) rigsInPlay.add(rigClass(a.item.db));
+  const rigName = r => r === '711' ? 'CLONE IEC 711' : r === '5128' ? 'GRAS 5128' : r === 'hms' ? 'HMS II.3' : t('HEADPHONE RIGS');
   const rigTag =
     S.settings.rig !== 'all' ? rigName(S.settings.rig) :
-    rigsInPlay.size > 1 ? 'CLONE IEC 711 + GRAS 5128' :
+    rigsInPlay.size > 2 ? t('MIXED RIGS') :
+    rigsInPlay.size > 1 ? [...rigsInPlay].map(rigName).join(' + ') :
     rigsInPlay.size ? rigName([...rigsInPlay][0]) :
     rigName(S.settings.cat === 'HEADPHONE' ? 'hp' : '711');
-  svg.append(mkt({ x: W - PAD.r - 4, y: PAD.t + 10, 'text-anchor': 'end', 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, `MEASURED ON: ${rigTag}`));
+  svg.append(mkt({ x: W - PAD.r - 4, y: PAD.t + 10, 'text-anchor': 'end', 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, t('MEASURED ON: {rig}', { rig: rigTag })));
 
   /* targets render UNDER the curves — dedicated group placed first; the
      async fetches fill it in later without reordering */
@@ -795,8 +836,8 @@ function renderChart() {
     bands.append(el('span', {
       class: 'band',
       style: `width:${((Math.log10(b) - Math.log10(a)) / span * 100).toFixed(2)}%`,
-      title: full,
-      text: plotW >= 620 ? full : short,
+      title: t(full),
+      text: t(plotW >= 620 ? full : short),
     }));
   }
 
@@ -850,7 +891,7 @@ async function drawTargets(gT, mk, mkt, x, y, W, H, PAD, gen) {
      - else the category's default rig — a selected target must appear even
        on an empty chart (it never did before: that was the reported bug) */
   const present = new Set();
-  for (const a of S.active.values()) if (!a.off && rigMatch(a)) present.add(rigClass(a.item.db.type));
+  for (const a of S.active.values()) if (!a.off && rigMatch(a)) present.add(rigClass(a.item.db));
   const want = S.settings.rig !== 'all' ? new Set([S.settings.rig])
     : present.size ? present
     : new Set([S.settings.cat === 'HEADPHONE' ? 'hp' : '711']);
@@ -1046,13 +1087,13 @@ $('#btn-clear').addEventListener('click', () => {
 $('#btn-dark').addEventListener('click', () => {
   const dark = document.documentElement.classList.toggle('dark');
   try { localStorage.setItem('sq-theme', dark ? 'dark' : 'light'); } catch {}
-  $('#btn-dark').textContent = dark ? 'LIGHT' : 'DARK';
+  $('#btn-dark').textContent = dark ? t('LIGHT') : t('DARK');
   $('#theme-color').content = dark ? '#1d253a' : '#f7f3ea';
 });
 $('#btn-copy').addEventListener('click', async () => {
   const url = shareUrl();
-  try { await navigator.clipboard.writeText(url); toast('SHARE URL COPIED — ' + S.active.size + ' CURVES'); }
-  catch { location.href = url; toast('URL UPDATED — COPY FROM ADDRESS BAR'); }
+  try { await navigator.clipboard.writeText(url); toast(t('SHARE URL COPIED — {n} CURVES', { n: S.active.size })); }
+  catch { location.href = url; toast(t('URL UPDATED — COPY FROM ADDRESS BAR')); }
 });
 
 /* ---------------- mobile: bottom drawer + category menu ----------------
@@ -1160,7 +1201,7 @@ function syncCat() {
     b.classList.toggle('on', b.dataset.cat === S.settings.cat);
   const n = (FEATURED[S.settings.cat] || []).length;
   const bf = $('#btn-feat');
-  if (bf) bf.textContent = S.settings.cat === 'IEM' ? 'FEATURED FOUR' : `FEATURED ×${n}`;
+  if (bf) bf.textContent = S.settings.cat === 'IEM' ? t('FEATURED FOUR') : t('FEATURED ×{n}', { n });
   renderTargetChips(); // the reference-target chip row follows the category
 }
 
@@ -1171,7 +1212,7 @@ function syncControls() {
   $('#sm').value = String(S.settings.sm); $('#sm-v').textContent = String(S.settings.sm);
   $('#zm').value = String(S.settings.zm); $('#zm-v').textContent = String(S.settings.zm);
   syncRigSeg();
-  $('#btn-dark').textContent = document.documentElement.classList.contains('dark') ? 'LIGHT' : 'DARK';
+  $('#btn-dark').textContent = document.documentElement.classList.contains('dark') ? t('LIGHT') : t('DARK');
 }
 
 async function enableFeatured(add) {
@@ -1240,8 +1281,8 @@ async function defaultDemo() {
 
 const panels = {
   S, GRID, GEO, BANDS, el, toast, curveFor,
-  rigOf: a => rigClass(a.item.db.type),
-  rigOfItem: it => rigClass(it.db.type),
+  rigOf: a => rigClass(a.item.db),
+  rigOfItem: it => rigClass(it.db),
   visible: a => !a.off && rigMatch(a),
   /* every model of the current category in the enabled databases */
   pool: () => [...S.itemIndex.values()].filter(it => S.enabled.has(it.db.key) && dbCategory(it.db) === S.settings.cat),
@@ -1255,6 +1296,11 @@ const panels = {
   })),
   redraw: () => { renderLegend(); renderChart(); },
 };
+initI18n(() => { // language switched: redraw everything that code wrote
+  renderReviewers(); renderLibrary($('#q').value); syncControls(); syncCat(); renderLegend();
+  $('#eq-rows').textContent = ''; // rebuilt with translated labels
+  renderChart();
+});
 initEq(panels);
 initMatch(panels);
 initListen(panels);
@@ -1290,7 +1336,7 @@ async function boot() {
       renderReviewers(); renderLegend(); renderChart();
     }
   } catch (e) {
-    toast('BOOT FAILED — CHECK CONNECTION & RELOAD', true);
+    toast(t('BOOT FAILED — CHECK CONNECTION & RELOAD'), true);
   } finally { busy(false); }
 
   /* resize → redraw */
