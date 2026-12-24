@@ -12,7 +12,7 @@ for (const [en, ms] of Object.entries(MS)) check(ms && holes(en) === holes(ms), 
 
 /* texts passed to t() in code, including both sides of a ?: */
 let used = 0;
-for (const f of ['app.js', 'eq-panel.js', 'match-panel.js', 'listen.js']) {
+for (const f of ['app.js', 'eq-panel.js', 'match-panel.js', 'listen.js', 'dongle.js']) {
   for (const m of read(f).matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) { used++; check(m[1] in MS, `${f}: ${m[1]}`); }
 }
 /* import errors are translated where they are shown */

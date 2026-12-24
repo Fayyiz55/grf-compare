@@ -122,7 +122,8 @@ export function matchRms(vals, target, grid, lo = 40, hi = 10000) {
    Stage 2 then tunes every filter together, because the best single filter
    is rarely the best member of a set. */
 export function autoEq(vals, target, grid, opts = {}) {
-  const { maxFilters = 8, freqMin = 20, freqMax = 10000, gainMax = 12 } = opts;
+  const { maxFilters = 8, freqMin = 20, freqMax = 10000, gainMax = 12, gainMin = -gainMax, types = ['PK', 'LSQ', 'HSQ'], qMax = 6 } = opts;
+  const starts = [['PK', 0.6], ['PK', 1], ['PK', 1.8], ['PK', 3], ['PK', 5], ['LSQ', 0.7], ['HSQ', 0.7]].filter(([type]) => types.includes(type));
 
   /* ~12 points per octave is finer than any filter allowed here */
   const freqs = [], start = [];
@@ -150,8 +151,8 @@ export function autoEq(vals, target, grid, opts = {}) {
   const legal = f => ({
     ...f,
     freq: clamp(f.freq, f.type === 'LSQ' ? [freqMin, 500] : f.type === 'HSQ' ? [Math.min(4000, freqMax), freqMax] : [freqMin, freqMax]),
-    gain: clamp(f.gain, [-gainMax, gainMax]),
-    q: clamp(f.q, f.type !== 'PK' ? [0.5, 0.9] : f.freq > 4000 ? [0.4, 4] : [0.4, 6]),
+    gain: clamp(f.gain, [gainMin, gainMax]),
+    q: clamp(f.q, f.type !== 'PK' ? [0.5, 0.9] : [0.4, Math.min(qMax, f.freq > 4000 ? 4 : 6)]),
   });
 
   /* two peaks almost on top of each other waste a filter slot and can't be
@@ -175,7 +176,7 @@ export function autoEq(vals, target, grid, opts = {}) {
       let best = null;
       for (const mul of [0.65, 0.8, 0.9, 1, 1.12, 1.28, 1.5]) {
         for (const g of [1, 0.8, 0.6]) {
-          for (const [type, q] of [['PK', 0.6], ['PK', 1], ['PK', 1.8], ['PK', 3], ['PK', 5], ['LSQ', 0.7], ['HSQ', 0.7]]) {
+          for (const [type, q] of starts) {
             const freq = freqs[at] * mul;
             if ((type === 'LSQ' && freq > 500) || (type === 'HSQ' && freq < 4000)) continue;
             const f = legal({ type, freq, gain: -peak * g, q, on: true });
