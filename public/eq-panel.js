@@ -393,4 +393,10 @@ export function initEq(context) {
     else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); step(redo, undo, 'after'); }
   });
 }
+/* the EQ being edited, for listening; null without a curve or when bypassed */
+export function currentEq() {
+  if (!ctx.S.active.has(curId)) return null;
+  const e = eqs.get(curId);
+  return { filters: e?.on ? e.filters : [] };
+}
 export const hasEq = id => !!eqGridFor(id);
