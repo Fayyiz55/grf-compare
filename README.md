@@ -58,7 +58,9 @@ then `systemctl --user daemon-reload && systemctl --user restart grf-compare.ser
 - **Match Matrix**: which reviewers measured each model — `OVERLAY n` draws one curve per reviewer
 - Rig filter (711 / 5128) + multi-select reference targets (Harman IE 2019, JM-1 DF, …)
 - squig.link-style SVG chart: normalization for fair rig comparison, smoothing, ±dB zoom, crosshair inspector
-- Share URLs, dark mode, persistent settings
+- **Equalizer**: AutoEQ any curve toward a reference target or another model on the graph, then fine-tune by dragging the numbered points (or focus one and use the arrow keys); undo/redo included
+- **EQ import / export**: Equalizer APO, Peace, Poweramp, AutoEq, REW, Wavelet / JamesDSP GraphicEQ, squig.link and JSON in; Equalizer APO / Poweramp, GraphicEQ and squig.link out, with a pre-amp that prevents clipping
+- Share URLs (including EQ), dark mode, persistent settings
 
 ## Data
 
@@ -97,5 +99,9 @@ Manual step per deployment: verify the site in Google Search Console and submit 
 ## Tests
 
 ```bash
-node test/fr-core.test.mjs && node test/icons.test.mjs && node test/server.smoke.mjs
+node test/fr-core.test.mjs && node test/eq-core.test.mjs && node test/icons.test.mjs && node test/server.smoke.mjs
 ```
+
+## Credits
+
+The filter formulas, EQ file formats and the first stage of AutoEQ are adapted from [IEMunity](https://github.com/getnotroll-hub/iemunity) (MIT; notice kept in `public/eq-core.js`). Measurements belong to the reviewers who published them.
