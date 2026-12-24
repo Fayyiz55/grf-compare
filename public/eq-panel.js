@@ -404,4 +404,10 @@ export function currentEq() {
   const e = eqs.get(curId);
   return { filters: e?.on ? e.filters : [] };
 }
+/* for EQs that come from a dongle; one undo step like any other edit */
+export function replaceEq(filters) {
+  if (!ctx.S.active.has(curId)) return;
+  selected = -1;
+  commit(filters, { on: true });
+}
 export const hasEq = id => !!eqGridFor(id);

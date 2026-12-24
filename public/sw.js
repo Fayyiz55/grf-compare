@@ -5,7 +5,7 @@
      in waitUntil so the refresh survives SW termination
    - /api/*: network-first, cached fallback (offline demo of last data)
    - cross-origin (fonts, tailwind CDN): stale-while-revalidate */
-const V = 'sq-v24';
+const V = 'sq-v25';
 /* the app may be mounted under a path (e.g. /grf/), so resolve from the scope */
 const API = new URL('./api/', self.location.href).pathname;
 const SHELL = [
@@ -20,6 +20,8 @@ const SHELL = [
   './match-panel.js',
   './listen.js',
   './i18n.js',
+  './dongle.js',
+  './dongle-core.js',
   './autoeq.json',
   './manifest.webmanifest',
   './icons/icon-192.png',

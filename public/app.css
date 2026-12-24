@@ -480,6 +480,8 @@ output { font-family: var(--mono); font-weight: 700; font-size: 11px; min-width:
 .ls-tip, .eq-note, .ls-result { font: 700 10px var(--mono, 'Space Grotesk', monospace); color: var(--ink-soft); }
 .ls-result { padding: 0 12px 8px; font-size: 11px; color: var(--ink); }
 .ls-result:empty { display: none; }
+.ls-result.bad { color: var(--accent-text); }
+.dg-info { flex: 1 1 200px; }
 
 /* ---- match & rank ---- */
 .mt-row { padding: 10px 12px; border-top: 2px solid var(--grid-line); }
