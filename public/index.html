@@ -71,7 +71,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="./app.css?v=24">
+  <link rel="stylesheet" href="./app.css?v=25">
 </head>
 <body class="bg-canvas text-ink font-inter">
   <noscript><div style="padding:24px;font-weight:700">GRF Compare needs JavaScript to draw graphs.</div></noscript>
@@ -269,6 +269,20 @@
             </div>
             <div id="ls-result" class="ls-result" role="status"></div>
           </div>
+          <div class="eq-listen">
+            <div class="ls-row">
+              <button id="dg-connect" class="btn" type="button" hidden>CONNECT DONGLE</button>
+              <span id="dg-info" class="ls-tip dg-info"></span>
+              <select id="dg-slot" class="inp inp-sel" aria-label="Preset on the dongle" hidden></select>
+            </div>
+            <div id="dg-body" class="ls-row" hidden>
+              <button id="dg-write" class="btn btn-mini" type="button">WRITE EQ TO DONGLE</button>
+              <button id="dg-fit" class="btn btn-mini" type="button">FIT TO DONGLE</button>
+              <button id="dg-read" class="btn btn-mini" type="button">LOAD FROM DONGLE</button>
+              <button id="dg-restore" class="btn btn-mini" type="button">RESTORE OLD EQ</button>
+            </div>
+            <div id="dg-note" class="ls-result" role="status"></div>
+          </div>
         </div>
       </div>
 
@@ -308,6 +322,6 @@
   </main>
 
   <div id="toast" class="toast shadow-sw-4" hidden></div>
-  <script type="module" src="./app.js?v=24"></script>
+  <script type="module" src="./app.js?v=25"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ import { buildGrid, parseTsv, interpToGrid, valueOnGrid, avgPower, smoothCurve }
 import { initEq, renderEq, eqGridFor, hasEq, isEqTarget, eqShareState, adoptEqShare } from './eq-panel.js';
 import { initMatch, renderMatch } from './match-panel.js';
 import { initListen, syncListen } from './listen.js';
+import { initDongle, syncDongle } from './dongle.js';
 import { t, initI18n } from './i18n.js';
 
 /* ---------------- helpers ---------------- */
@@ -845,6 +846,7 @@ function renderChart() {
   renderEq();
   renderMatch();
   syncListen();
+  syncDongle();
 }
 
 /* monotonically bumped per render; async target fetches must not paint into
@@ -1304,6 +1306,7 @@ initI18n(() => { // language switched: redraw everything that code wrote
 initEq(panels);
 initMatch(panels);
 initListen(panels);
+initDongle(panels);
 
 async function boot() {
   /* reflect restored settings into controls */
