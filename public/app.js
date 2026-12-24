@@ -4,6 +4,8 @@
    DIFFERENT reviewers on one SVG graph. */
 import { buildGrid, parseTsv, interpToGrid, valueOnGrid, avgPower, smoothCurve } from './fr-core.js';
 import { initEq, renderEq, eqGridFor, hasEq, isEqTarget, eqShareState, adoptEqShare } from './eq-panel.js';
+import { initMatch, renderMatch } from './match-panel.js';
+import { initListen, syncListen } from './listen.js';
 
 /* ---------------- helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -235,12 +237,21 @@ async function measurementFor(it) {
   const load = (async () => {
     const txt = suffix => apiText(`/api/fetch?u=${encodeURIComponent(it.txtBase + suffix)}`).catch(() => null);
     const [l, r] = await Promise.all([txt('%20L.txt'), txt('%20R.txt')]);
-    let curves = [];
-    if (l) curves.push(interpToGrid(parseTsv(l), GRID));
-    if (r) curves.push(interpToGrid(parseTsv(r), GRID));
+    const curves = [];
+    /* interpToGrid extends short files flat; `full` notes whether the data
+       really spans the range the Harman score needs */
+    let full = true;
+    const take = t => {
+      const pts = parseTsv(t);
+      if (!pts.length) return;
+      full &&= pts[0][0] <= 25 && pts[pts.length - 1][0] >= 10000;
+      curves.push(interpToGrid(pts, GRID));
+    };
+    if (l) take(l);
+    if (r) take(r);
     if (!curves.length) {
       const bare = await txt('.txt');
-      if (bare) curves.push(interpToGrid(parseTsv(bare), GRID));
+      if (bare) take(bare);
     }
     if (!curves.length) {
       /* squig's headphone stores differ: multi-sample {file} R1..R5/L1..L5 (squig.link main,
@@ -248,10 +259,10 @@ async function measurementFor(it) {
       const found = (await Promise.all(
         ['R1', 'L1', 'R2', 'L2', 'R3', 'L3', 'R4', 'L4', 'R5', 'L5'].map(s => txt(`%20${s}.txt`))
       )).filter(Boolean);
-      for (const t of found) curves.push(interpToGrid(parseTsv(t), GRID));
+      found.forEach(take);
     }
     if (!curves.length) throw new Error('no data');
-    return avgPower(curves);
+    return Object.assign(avgPower(curves), { full });
   })();
   measCache.set(it.id, load);
   try { return await load; } catch (e) { measCache.delete(it.id); throw e; }
@@ -794,6 +805,8 @@ function renderChart() {
 
   wirePointer(svg, x, y, W, PAD);
   renderEq();
+  renderMatch();
+  syncListen();
 }
 
 /* monotonically bumped per render; async target fetches must not paint into
@@ -1227,10 +1240,15 @@ async function defaultDemo() {
   renderLibrary($('#q').value); renderLegend(); renderChart();
 }
 
-initEq({
-  S, GRID, GEO, el, toast, curveFor,
+const panels = {
+  S, GRID, GEO, BANDS, el, toast, curveFor,
   rigOf: a => rigClass(a.item.db.type),
+  rigOfItem: it => rigClass(it.db.type),
   visible: a => !a.off && rigMatch(a),
+  /* every model of the current category in the enabled databases */
+  pool: () => [...S.itemIndex.values()].filter(it => S.enabled.has(it.db.key) && dbCategory(it.db) === S.settings.cat),
+  measure: measurementFor,
+  add: activateItem,
   targets: () => TARGETS.filter(t => t.cats.includes(S.settings.cat)).map(t => ({
     ...t,
     on: S.settings.tgts.includes(t.id),
@@ -1238,7 +1256,10 @@ initEq({
     show: () => { if (!S.settings.tgts.includes(t.id)) toggleTarget(t.id); },
   })),
   redraw: () => { renderLegend(); renderChart(); },
-});
+};
+initEq(panels);
+initMatch(panels);
+initListen(panels);
 
 async function boot() {
   /* reflect restored settings into controls */

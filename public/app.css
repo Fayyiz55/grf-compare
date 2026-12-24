@@ -434,3 +434,34 @@ output { font-family: 'Space Grotesk', monospace; font-weight: 700; font-size: 1
   .eq-type { max-width: 104px; }
 }
 @media (pointer: coarse) { .eq-num, .eq-type, .eq-import textarea { font-size: 16px; } }
+
+/* ---- listen ---- */
+.eq-listen { border-top: 2px solid var(--ink); padding: 4px 0; }
+.ls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; }
+.ls-row .rig-seg { margin-left: 0; }
+.ls-row .rig-seg button { padding: 8px 12px; }
+.ls-row .rig-seg button:disabled { opacity: 0.4; cursor: default; }
+.ls-row select { padding-top: 5px; padding-bottom: 5px; max-width: 200px; text-overflow: ellipsis; }
+.ls-picks { display: inline-flex; gap: 8px; }
+.ls-tip, .eq-note, .ls-result { font: 700 10px var(--mono, 'Space Grotesk', monospace); color: var(--ink-soft); }
+.ls-result { padding: 0 12px 8px; font-size: 11px; color: var(--ink); }
+.ls-result:empty { display: none; }
+
+/* ---- match & rank ---- */
+.mt-row { padding: 10px 12px; border-top: 2px solid var(--grid-line); }
+.mt-head { display: flex; align-items: center; gap: 8px; }
+.mt-name { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-score { font: 700 14px var(--mono, 'Space Grotesk', monospace); white-space: nowrap; }
+.mt-facts { margin: 4px 0 6px; font: 700 10px var(--mono, 'Space Grotesk', monospace); color: var(--ink-soft); }
+.mt-bands { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.mt-band {
+  display: flex; flex-direction: column; align-items: center; padding: 4px 0;
+  font: 700 11px var(--mono, 'Space Grotesk', monospace); border: 1px solid var(--grid-line);
+}
+.mt-band small { font-size: 8px; color: var(--ink-soft); white-space: nowrap; }
+.mt-band.more { background: color-mix(in srgb, var(--orange) var(--a), var(--surface)); }
+.mt-band.less { background: color-mix(in srgb, var(--c-less, #3b82f6) var(--a), var(--surface)); }
+.rk-list { list-style: none; margin: 0; padding: 0 0 6px; }
+.rk-list .lib-item { padding-left: 12px; }
+.rk-pos { flex: 0 0 20px; text-align: right; font: 700 10px var(--mono, 'Space Grotesk', monospace); color: var(--ink-soft); }
+.rk-list small { color: var(--ink-soft); }
