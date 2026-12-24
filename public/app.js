@@ -3,6 +3,7 @@
    toggle several reviewer databases at once, and overlays curves from
    DIFFERENT reviewers on one SVG graph. */
 import { buildGrid, parseTsv, interpToGrid, valueOnGrid, avgPower, smoothCurve } from './fr-core.js';
+import { initEq, renderEq, eqGridFor, hasEq, isEqTarget, eqShareState, adoptEqShare } from './eq-panel.js';
 
 /* ---------------- helpers ---------------- */
 const $ = s => document.querySelector(s);
@@ -257,14 +258,16 @@ async function measurementFor(it) {
 }
 
 /* ---------------- curve rendering pipeline ---------------- */
-function curveFor(itemId) {
+/* `raw` skips the curve's EQ (used for the "before EQ" line) */
+function curveFor(itemId, raw = false) {
   const a = S.active.get(itemId);
   if (!a || !a.grid) return null;
   const { nf, sm } = S.settings;
-  const norm = valueOnGrid(a.grid, GRID, nf);
-  let v = a.grid.map(x => x - norm);
+  const eq = raw ? null : eqGridFor(itemId);
+  const grid = eq ? a.grid.map((x, i) => x + eq[i]) : a.grid;
+  const norm = valueOnGrid(grid, GRID, nf);
+  let v = grid.map(x => x - norm);
   if (sm > 0) v = smoothCurve(v, Math.round(sm / 2));
-  a.normLevel = norm;
   return v;
 }
 
@@ -603,7 +606,7 @@ function renderLegend() {
       el('td', {}, [el('span', { class: 'sw', style: `background:${a.color}` })]),
       el('td', { class: 'lg-num', text: String(a.num) }),
       el('td', { text: a.item.db.name }),
-      el('td', { text: a.item.disp }),
+      el('td', {}, [a.item.disp, hasEq(a.item.id) ? el('span', { class: 'chip chip-ink eq-tag', text: 'EQ' }) : ''].filter(Boolean)),
       el('td', {}, [el('span', { class: `chip ${RIG_CHIP(a.item.db.type)}`, text: a.item.db.type === 'IEMs' ? '711' : a.item.db.type })]),
       el('td', {}, [
         el('button', {
@@ -745,16 +748,27 @@ function renderChart() {
     if (a.off || !rigMatch(a)) continue;
     const v = curveFor(a.item.id);
     if (!v) continue;
-    let d = '';
-    let pen = false;
-    for (let i = 0; i < GRID.length; i++) {
-      const dbv = v[i];
-      if (!Number.isFinite(dbv)) { pen = false; continue; }
-      const px = x(GRID[i]), py = Math.max(PAD.t - 4, Math.min(H - PAD.b + 4, y(dbv)));
-      d += (pen ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1);
-      pen = true;
-    }
+    const pathOf = vals => {
+      let d = '';
+      let pen = false;
+      for (let i = 0; i < GRID.length; i++) {
+        const dbv = vals[i];
+        if (!Number.isFinite(dbv)) { pen = false; continue; }
+        const px = x(GRID[i]), py = Math.max(PAD.t - 4, Math.min(H - PAD.b + 4, y(dbv)));
+        d += (pen ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1);
+        pen = true;
+      }
+      return d;
+    };
+    const d = pathOf(v);
     const dim = S.focusNum != null && a.num !== S.focusNum;
+    /* the curve being equalized also shows its shape before EQ */
+    if (isEqTarget(a.item.id) && hasEq(a.item.id)) {
+      gC.append(mk('path', {
+        d: pathOf(curveFor(a.item.id, true)), fill: 'none', stroke: a.color, 'stroke-width': 1.4,
+        'stroke-opacity': dim ? 0.2 : 0.6, 'stroke-dasharray': '2 4', class: 'curve-raw',
+      }));
+    }
     gC.append(mk('path', {
       d, fill: 'none', stroke: a.color, 'stroke-width': dim ? 1.6 : 2.6,
       'stroke-opacity': dim ? 0.35 : 1, 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
@@ -779,6 +793,7 @@ function renderChart() {
   }
 
   wirePointer(svg, x, y, W, PAD);
+  renderEq();
 }
 
 /* monotonically bumped per render; async target fetches must not paint into
@@ -930,6 +945,7 @@ function encodeState() {
     a: [...S.active.keys()],
     nf: S.settings.nf, sm: S.settings.sm, zm: S.settings.zm,
     gt: S.settings.tgts, rg: S.settings.rig, cat: S.settings.cat,
+    q: eqShareState(S.active.keys()),
   })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 /* settings arriving via share URL or localStorage are untrusted — coerce+clamp
@@ -965,6 +981,7 @@ function applyShare() {
     const st = JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
     if (Array.isArray(st.e)) st.e.forEach(k => S.enabled.add(k));
     adoptSettings(st);
+    adoptEqShare(st.q);
     S._shareActive = Array.isArray(st.a) ? st.a : null;
     return true;
   } catch { return false; }
@@ -1209,6 +1226,19 @@ async function defaultDemo() {
   }
   renderLibrary($('#q').value); renderLegend(); renderChart();
 }
+
+initEq({
+  S, GRID, GEO, el, toast, curveFor,
+  rigOf: a => rigClass(a.item.db.type),
+  visible: a => !a.off && rigMatch(a),
+  targets: () => TARGETS.filter(t => t.cats.includes(S.settings.cat)).map(t => ({
+    ...t,
+    on: S.settings.tgts.includes(t.id),
+    load: rig => targetGrid(t.rigs[rig][1] + t.rigs[rig][0] + '.txt'),
+    show: () => { if (!S.settings.tgts.includes(t.id)) toggleTarget(t.id); },
+  })),
+  redraw: () => { renderLegend(); renderChart(); },
+});
 
 async function boot() {
   /* reflect restored settings into controls */

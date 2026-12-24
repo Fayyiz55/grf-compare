@@ -71,7 +71,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="./app.css?v=18">
+  <link rel="stylesheet" href="./app.css?v=20">
 </head>
 <body class="bg-canvas text-ink font-inter">
   <noscript><div style="padding:24px;font-weight:700">GRF Compare needs JavaScript to draw graphs.</div></noscript>
@@ -157,6 +157,7 @@
         </div>
         <div id="wrap" class="wrap">
           <svg id="chart" role="img" aria-label="Frequency response overlay"></svg>
+          <svg id="eq-nodes" class="eq-nodes" role="group" aria-label="EQ filters on the graph"></svg>
           <div id="tip" class="tip" hidden></div>
           <div id="empty" class="empty">
             <p>PICK A CURVE FROM THE LIBRARY<span class="hide-sm"> ← LEFT</span><span class="hide-lg"> — OPEN THE DRAWER BELOW</span>.</p>
@@ -194,6 +195,57 @@
         </div>
       </div>
 
+      <div class="panel shadow-sw-6" id="panel-eq">
+        <div class="graph-top">
+          <h2 class="panel-h">EQUALIZER</h2>
+          <div class="graph-meta">
+            <button id="eq-undo" class="btn btn-mini" type="button" disabled>UNDO</button>
+            <button id="eq-redo" class="btn btn-mini" type="button" disabled>REDO</button>
+            <button id="eq-bypass" class="btn btn-mini" type="button" aria-pressed="false" disabled>EQ OFF</button>
+          </div>
+        </div>
+        <div id="eq-none" class="legend-empty">ADD A CURVE TO THE GRAPH TO EQUALIZE IT.</div>
+        <div id="eq-body" hidden>
+          <div class="eq-setup">
+            <label class="eq-field eq-wide">EQUALIZE<select id="eq-curve" class="inp inp-sel"></select></label>
+            <label class="eq-field eq-wide">TO SOUND LIKE<select id="eq-goal" class="inp inp-sel"></select></label>
+            <label class="eq-field">FILTERS<select id="eq-n" class="inp inp-sel">
+              <option>3</option><option>5</option><option selected>8</option><option>10</option><option>15</option>
+            </select></label>
+            <label class="eq-field">UP TO<select id="eq-top" class="inp inp-sel">
+              <option value="6000">6 KHZ</option><option value="8000">8 KHZ</option><option value="10000" selected>10 KHZ</option><option value="16000">16 KHZ</option>
+            </select></label>
+            <button id="eq-auto" class="btn eq-go" type="button">AUTOEQ</button>
+          </div>
+          <div class="eq-stat"><span id="eq-score" aria-live="polite"></span></div>
+          <table class="legend eq-table" id="eq-table" hidden>
+            <thead><tr><th>#</th><th>TYPE</th><th>HZ</th><th>DB</th><th>Q</th><th></th></tr></thead>
+            <tbody id="eq-rows"></tbody>
+          </table>
+          <div class="eq-row">
+            <button id="eq-add" class="btn btn-mini" type="button">ADD FILTER</button>
+            <button id="eq-clear" class="btn btn-mini" type="button">CLEAR</button>
+            <span id="eq-pre" class="count"></span>
+          </div>
+          <div class="eq-row eq-io">
+            <button id="eq-open" class="btn btn-mini" type="button">IMPORT</button>
+            <span class="eq-out">
+              <select id="eq-fmt" class="inp inp-sel" aria-label="Export format"></select>
+              <button id="eq-copy" class="btn btn-mini" type="button">COPY</button>
+              <button id="eq-save" class="btn btn-mini" type="button">DOWNLOAD</button>
+            </span>
+          </div>
+          <div id="eq-import" class="eq-import" hidden>
+            <label class="eq-field" for="eq-paste">PASTE AN EQ (EQUALIZER APO, AUTOEQ, POWERAMP, REW, WAVELET, SQUIG.LINK OR JSON)</label>
+            <textarea id="eq-paste" class="inp" rows="4" spellcheck="false" placeholder="Filter 1: ON PK Fc 1000 Hz Gain -2.0 dB Q 1.41"></textarea>
+            <div class="eq-import-act">
+              <button id="eq-apply" class="btn btn-mini" type="button">APPLY</button>
+              <label class="btn btn-mini eq-pick">CHOOSE FILE<input id="eq-file" type="file" accept=".txt,.json,.csv,text/plain,application/json"></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="panel shadow-sw-6" id="panel-leg">
         <div class="graph-top">
           <h2 class="panel-h">ACTIVE CURVES</h2>
@@ -214,6 +266,6 @@
   </main>
 
   <div id="toast" class="toast shadow-sw-4" hidden></div>
-  <script type="module" src="./app.js?v=18"></script>
+  <script type="module" src="./app.js?v=20"></script>
 </body>
 </html>

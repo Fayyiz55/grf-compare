@@ -5,13 +5,15 @@
      in waitUntil so the refresh survives SW termination
    - /api/*: network-first, cached fallback (offline demo of last data)
    - cross-origin (fonts, tailwind CDN): stale-while-revalidate */
-const V = 'sq-v18';
+const V = 'sq-v20';
 const SHELL = [
   './',
   './index.html',
   './app.css',
   './app.js',
   './fr-core.js',
+  './eq-core.js',
+  './eq-panel.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
