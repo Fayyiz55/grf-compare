@@ -1,5 +1,5 @@
 /* Generates brutalist PWA icons as real PNGs using node's zlib — no image deps.
-   Draws: ivory canvas, thick ink border, outlined electric-blue FR-style curve, gold end dot. */
+   Draws: navy canvas, thick white border, outlined coral FR-style curve, gold end dot. */
 import zlib from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,10 +50,11 @@ function encodePng(width, height, pixels /* Buffer RGBA rows interleaved */) {
 }
 
 /* ---- drawing ---- */
-const IVORY = [0xf0, 0xf0, 0xe8];
-const INK = [0x00, 0x00, 0x00];
-const BLUE = [0x4D, 0x4D, 0xFF];
-const GOLD = [0xF5, 0xC5, 0x1D];
+const NAVY = [0x1d, 0x25, 0x3a];
+const INK = [0x12, 0x18, 0x26];
+const WHITE = [0xff, 0xff, 0xff];
+const CORAL = [0xff, 0x57, 0x57];
+const GOLD = [0xff, 0xbe, 0x58];
 
 // FR-wave silhouette (fractions of inner box, y from top): bass bloom → dip → treble air
 const PTS = [[0.06, 0.64], [0.16, 0.30], [0.36, 0.55], [0.55, 0.44], [0.74, 0.50], [0.92, 0.36]];
@@ -62,7 +63,7 @@ function drawIcon(size) {
   const px = Buffer.alloc(size * size * 4);
   const border = Math.max(2, Math.round(size * 0.033));
   const inner = size - 2 * border;
-  const rStroke = size * 0.030;           // blue stroke radius
+  const rStroke = size * 0.030;           // coral stroke radius
   const rOutline = rStroke + size * 0.012; // ink outline radius
   const rDot = size * 0.024;
   const maskPad = size * 0.06;            // keep curve inside safe zone (maskable)
@@ -80,15 +81,15 @@ function drawIcon(size) {
         if (dx * dx + dy * dy <= rad * rad) setPx(cx + dx, cy + dy, col);
   };
 
-  // ivory canvas
+  // navy canvas
   for (let i = 0; i < size * size; i++) {
     const o = i * 4;
-    px[o] = IVORY[0]; px[o + 1] = IVORY[1]; px[o + 2] = IVORY[2]; px[o + 3] = 255;
+    px[o] = NAVY[0]; px[o + 1] = NAVY[1]; px[o + 2] = NAVY[2]; px[o + 3] = 255;
   }
-  // ink border
+  // white border
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++)
-      if (x < border || x >= size - border || y < border || y >= size - border) setPx(x, y, INK);
+      if (x < border || x >= size - border || y < border || y >= size - border) setPx(x, y, WHITE);
 
   // curve points in pixels (inside border + mask pad)
   const x0 = border + maskPad, x1 = size - border - maskPad;
@@ -106,9 +107,9 @@ function drawIcon(size) {
     }
   };
 
-  // ink outline pass, then blue stroke
+  // ink outline pass, then coral stroke
   strokeAlong(pts, rOutline, INK);
-  strokeAlong(pts, rStroke, BLUE);
+  strokeAlong(pts, rStroke, CORAL);
   // gold end dot with ink outline
   const [ex, ey] = pts[pts.length - 1];
   disc(ex, ey, rDot + size * 0.007, INK);
@@ -123,12 +124,12 @@ for (const [size, name] of [[512, 'icon-512.png'], [192, 'icon-192.png'], [180, 
 }
 
 /* ---- social card (og:image, 1200x630) ----
-   Same brutalist motif as the icons: ivory canvas, ink border, one hero FR
+   Same brutalist motif as the icons: navy canvas, white border, one hero FR
    curve flanked by two dashed comparison curves (cross-reviewer overlay),
    with the header brand lockup redrawn as pixel rectangles. No image deps. */
 const OG_W = 1200, OG_H = 630;
-const RED = [0xff, 0x44, 0x38];
-const GREEN = [0x0b, 0xaa, 0x53];
+const SKY = [0x3a, 0xa0, 0xe8];
+const GREEN = [0x1f, 0xae, 0x7a];
 
 /* 5x7 bitmap glyphs - exactly the letters the two text lines need */
 const GLYPHS = {
@@ -170,11 +171,11 @@ function drawOg() {
         if (dx * dx + dy * dy <= rad * rad) setPx(cx + dx, cy + dy, col);
   };
 
-  /* ivory canvas + ink border */
-  rect(0, 0, OG_W, OG_H, IVORY);
+  /* navy canvas + white border */
+  rect(0, 0, OG_W, OG_H, NAVY);
   const B = 10;
-  rect(0, 0, OG_W, B, INK); rect(0, OG_H - B, OG_W, B, INK);
-  rect(0, 0, B, OG_H, INK); rect(OG_W - B, 0, B, OG_H, INK);
+  rect(0, 0, OG_W, B, WHITE); rect(0, OG_H - B, OG_W, B, WHITE);
+  rect(0, 0, B, OG_H, WHITE); rect(OG_W - B, 0, B, OG_H, WHITE);
 
   /* three overlaid curves: hero (solid, outlined) + two dashed comparisons,
      y offsets read as the same driver measured by different rigs */
@@ -194,13 +195,13 @@ function drawOg() {
   const shift = (fyOff) => PTS.map(([fx, fy]) => [fx, Math.min(0.96, Math.max(0.04, fy + fyOff))]);
   const hero = toPix(PTS);
   strokeAlong(hero, 15, INK);
-  strokeAlong(hero, 11, BLUE);
-  strokeAlong(toPix(shift(0.16)), 7, RED, true);
+  strokeAlong(hero, 11, CORAL);
+  strokeAlong(toPix(shift(0.16)), 7, SKY, true);
   strokeAlong(toPix(shift(-0.14)), 7, GREEN, true);
   const [ex, ey] = hero[hero.length - 1];
   disc(ex, ey, 17, INK); disc(ex, ey, 13, GOLD);
 
-  /* brand lockup: blue chip "GRF" + dot, white chip "COMPARE" (header style) */
+  /* brand lockup: coral chip "GRF" + dot, white chip "COMPARE" (header style) */
   const TS = 10, CELL = 5 * TS, ADV = 6 * TS, PAD = 16, CHIP_Y = 430, CHIP_H = 7 * TS + 2 * PAD;
   const textW = (str, s = TS) => str.length * 6 * s - s;
   const drawText = (str, ox, oy, col, s = TS) => {
@@ -216,20 +217,20 @@ function drawOg() {
   const LX = 70;
   const wa = textW('GRF') + 22 + 2 * PAD;              // room for the gold dot
   const wb = textW('COMPARE') + 2 * PAD;
-  rect(LX, CHIP_Y, wa, CHIP_H, BLUE);
+  rect(LX, CHIP_Y, wa, CHIP_H, CORAL);
   rect(LX, CHIP_Y, wa, 6, INK); rect(LX, CHIP_Y + CHIP_H - 6, wa, 6, INK);
   rect(LX, CHIP_Y, 6, CHIP_H, INK); rect(LX + wa - 6, CHIP_Y, 6, CHIP_H, INK);
-  drawText('GRF', LX + PAD, CHIP_Y + PAD, [0xff, 0xff, 0xff]);
+  drawText('GRF', LX + PAD, CHIP_Y + PAD, INK);
   const [gx, gy] = [LX + PAD + textW('GRF') + 11, CHIP_Y + CHIP_H / 2];
   disc(gx, gy, 10, INK); disc(gx, gy, 7, GOLD);
   const bx = LX + wa + 14;
-  rect(bx, CHIP_Y, wb, CHIP_H, [0xff, 0xff, 0xff]);
+  rect(bx, CHIP_Y, wb, CHIP_H, WHITE);
   rect(bx, CHIP_Y, wb, 6, INK); rect(bx, CHIP_Y + CHIP_H - 6, wb, 6, INK);
   rect(bx, CHIP_Y, 6, CHIP_H, INK); rect(bx + wb - 6, CHIP_Y, 6, CHIP_H, INK);
   drawText('COMPARE', bx + PAD, CHIP_Y + PAD, INK);
 
   /* tagline */
-  drawText('ONE CHART - EVERY REVIEWER', LX, CHIP_Y + CHIP_H + 26, INK, 4);
+  drawText('ONE CHART - EVERY REVIEWER', LX, CHIP_Y + CHIP_H + 26, GOLD, 4);
 
   return encodePng(OG_W, OG_H, px);
 }
