@@ -71,7 +71,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="./app.css?v=20">
+  <link rel="stylesheet" href="./app.css?v=22">
 </head>
 <body class="bg-canvas text-ink font-inter">
   <noscript><div style="padding:24px;font-weight:700">GRF Compare needs JavaScript to draw graphs.</div></noscript>
@@ -243,7 +243,47 @@
               <label class="btn btn-mini eq-pick">CHOOSE FILE<input id="eq-file" type="file" accept=".txt,.json,.csv,text/plain,application/json"></label>
             </div>
           </div>
+          <div class="eq-listen">
+            <div class="ls-row">
+              <button id="ls-play" class="btn" type="button" aria-pressed="false">PLAY</button>
+              <select id="ls-src" class="inp inp-sel" aria-label="Sound to play"><option value="noise">PINK NOISE</option><option value="file" disabled>YOUR FILE</option></select>
+              <label class="btn btn-mini eq-pick">OPEN AUDIO<input id="ls-file" type="file" accept="audio/*"></label>
+              <label class="ctl-item">VOLUME <input id="ls-vol" type="range" min="0" max="100" value="40"></label>
+              <span id="ls-ab" class="rig-seg" role="group" aria-label="Compare, matched in loudness">
+                <button type="button" data-side="raw">ORIGINAL</button>
+                <button type="button" data-side="eq">EQ</button>
+              </span>
+            </div>
+            <div id="ls-setup" class="ls-row">
+              <button id="ls-start" class="btn btn-mini" type="button">BLIND TEST</button>
+              <label class="ctl-item">ROUNDS <select id="ls-n" class="inp inp-sel"><option>6</option><option selected>8</option><option>12</option><option>16</option></select></label>
+              <span class="ls-tip">USE THE IEM YOU ARE EQUALIZING. BOTH SIDES PLAY EQUALLY LOUD.</span>
+            </div>
+            <div id="ls-test" class="ls-row" hidden>
+              <span id="ls-trial" class="row-lab" aria-live="polite"></span>
+              <span id="ls-opts" class="rig-seg" role="group" aria-label="Hear"><button type="button" data-opt="1">HEAR 1</button><button type="button" data-opt="2">HEAR 2</button></span>
+              <span id="ls-picks" class="ls-picks"><button type="button" class="btn btn-mini" data-opt="1">I PREFER 1</button><button type="button" class="btn btn-mini" data-opt="2">I PREFER 2</button></span>
+              <button id="ls-quit" class="btn btn-mini" type="button">QUIT TEST</button>
+            </div>
+            <div id="ls-result" class="ls-result" role="status"></div>
+          </div>
         </div>
+      </div>
+
+      <div class="panel shadow-sw-6" id="panel-match">
+        <div class="graph-top"><h2 class="panel-h">MATCH &amp; RANK</h2></div>
+        <div class="eq-setup">
+          <label class="eq-field eq-wide">COMPARE TO<select id="mt-goal" class="inp inp-sel"></select></label>
+        </div>
+        <div id="mt-none" class="legend-empty">ADD A CURVE TO SEE HOW CLOSE IT IS.</div>
+        <div id="mt-rows"></div>
+        <div class="eq-setup">
+          <label class="eq-field eq-wide">FIND THE CLOSEST MODELS<input id="rk-q" class="inp" type="search" placeholder="ALL BRANDS, OR TYPE ONE…" autocomplete="off"></label>
+          <label class="eq-field">CHECK UP TO<select id="rk-n" class="inp inp-sel"><option>50</option><option selected>150</option><option>400</option><option value="100000">ALL</option></select></label>
+          <button id="rk-go" class="btn eq-go" type="button">RANK</button>
+        </div>
+        <div class="ls-row"><span id="rk-note" class="eq-note" role="status">SEARCHES THE REVIEWER DATABASES YOU HAVE ENABLED.</span><button id="rk-csv" class="btn btn-mini" type="button" hidden>DOWNLOAD CSV</button></div>
+        <ol id="rk-list" class="rk-list"></ol>
       </div>
 
       <div class="panel shadow-sw-6" id="panel-leg">
@@ -266,6 +306,6 @@
   </main>
 
   <div id="toast" class="toast shadow-sw-4" hidden></div>
-  <script type="module" src="./app.js?v=20"></script>
+  <script type="module" src="./app.js?v=22"></script>
 </body>
 </html>
