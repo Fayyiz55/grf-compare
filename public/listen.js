@@ -7,6 +7,7 @@
 import { biquad, eqResponse, preampFor } from './eq-core.js';
 import { guessOdds } from './score-core.js';
 import { currentEq } from './eq-panel.js';
+import { t } from './i18n.js';
 
 const $ = s => document.querySelector(s);
 const FADE = 0.015;
@@ -51,7 +52,7 @@ function pinkNoise(seconds = 12) {
   return buf;
 }
 
-const fade = (param, to) => { const t = ac.currentTime; param.cancelScheduledValues(t); param.setTargetAtTime(to, t, FADE); };
+const fade = (param, to) => { const now = ac.currentTime; param.cancelScheduledValues(now); param.setTargetAtTime(to, now, FADE); };
 
 /* build the filter chain for `filters` and cross-fade from the old one */
 function wire(filters) {
@@ -101,7 +102,7 @@ async function play() {
     src.connect(bus);
     wire(test ? test.filters : usable());
     src.start();
-  } catch { stop(); toast('THIS BROWSER COULD NOT START AUDIO', true); }
+  } catch { stop(); toast(t('THIS BROWSER COULD NOT START AUDIO'), true); }
   finally { starting = false; render(); }
 }
 function stop() {
@@ -113,11 +114,11 @@ function stop() {
 const volume = () => (Number($('#ls-vol').value) / 100) ** 2;
 
 async function openFile(file) {
-  if (file.size > 80 * 1024 * 1024) { toast('FILE TOO LARGE — 80 MB AT MOST', true); return; }
+  if (file.size > 80 * 1024 * 1024) { toast(t('FILE TOO LARGE — 80 MB AT MOST'), true); return; }
   try {
     ac ||= new (window.AudioContext || window.webkitAudioContext)();
     track = { name: file.name, buffer: await ac.decodeAudioData(await file.arrayBuffer()) };
-  } catch { toast('THIS BROWSER CANNOT READ THAT AUDIO FILE', true); return; }
+  } catch { toast(t('THIS BROWSER CANNOT READ THAT AUDIO FILE'), true); return; }
   $('#ls-src option[value=file]').textContent = file.name;
   $('#ls-src option[value=file]').disabled = false;
   $('#ls-src').value = 'file';
@@ -141,9 +142,10 @@ function pick(option) {
   test.picks.push((option === 1) === test.eqIsFirst);
   if (test.picks.length < test.n) { test.eqIsFirst = coin(); show(1); return; }
   const k = test.picks.filter(Boolean).length, n = test.n, p = guessOdds(k, n);
-  endTest(`YOU PICKED THE EQ ${k} OF ${n} TIMES. ` + (p < 0.05
-    ? `THAT IS UNLIKELY TO BE LUCK (P = ${p.toFixed(3)}): YOU PREFER ${k > n / 2 ? 'THE EQ' : 'THE ORIGINAL'}.`
-    : `GUESSING COULD GIVE THE SAME RESULT (P = ${p.toFixed(2)}), SO THIS SHOWS NO CLEAR PREFERENCE.`));
+  const verdict = p >= 0.05 ? t('GUESSING COULD GIVE THE SAME RESULT (P = {p}), SO THIS SHOWS NO CLEAR PREFERENCE.', { p: p.toFixed(2) })
+    : k > n / 2 ? t('THAT IS UNLIKELY TO BE LUCK (P = {p}): YOU PREFER THE EQ.', { p: p.toFixed(3) })
+    : t('THAT IS UNLIKELY TO BE LUCK (P = {p}): YOU PREFER THE ORIGINAL.', { p: p.toFixed(3) });
+  endTest(`${t('YOU PICKED THE EQ {k} OF {n} TIMES.', { k, n })} ${verdict}`);
 }
 function endTest(message = '') {
   test = null;
@@ -155,7 +157,7 @@ function endTest(message = '') {
 /* ---------------- panel ---------------- */
 function render() {
   const has = usable().length > 0, on = !!src;
-  $('#ls-play').textContent = on ? 'STOP' : 'PLAY';
+  $('#ls-play').textContent = on ? t('STOP') : t('PLAY');
   $('#ls-play').setAttribute('aria-pressed', String(on));
   $('#ls-ab').hidden = !!test;
   for (const b of document.querySelectorAll('#ls-ab button')) {
@@ -167,7 +169,7 @@ function render() {
   $('#ls-setup').hidden = !!test;
   $('#ls-test').hidden = !test;
   if (!test) return;
-  $('#ls-trial').textContent = `ROUND ${test.picks.length + 1} OF ${test.n}`;
+  $('#ls-trial').textContent = t('ROUND {i} OF {n}', { i: test.picks.length + 1, n: test.n });
   for (const b of document.querySelectorAll('#ls-opts button')) {
     const cur = Number(b.dataset.opt) === test.option;
     b.classList.toggle('on', cur);
@@ -182,7 +184,7 @@ export function syncListen() {
   timer = setTimeout(() => {
     const now = usable();
     const key = JSON.stringify(now);
-    if (test && key !== JSON.stringify(test.filters)) endTest('TEST STOPPED BECAUSE THE EQ CHANGED.');
+    if (test && key !== JSON.stringify(test.filters)) endTest(t('TEST STOPPED BECAUSE THE EQ CHANGED.'));
     if (!currentEq() && src) stop();
     if (src && key !== JSON.stringify(heard)) wire(now);
     render();

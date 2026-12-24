@@ -6,6 +6,7 @@ import {
   hasGain, EXPORTS, FILTER_TYPES, LIMITS, MAX_FILTERS,
 } from './eq-core.js';
 import { valueOnGrid, smoothCurve } from './fr-core.js';
+import { t } from './i18n.js';
 
 const $ = s => document.querySelector(s);
 const STORE = 'sq-eq';
@@ -107,10 +108,10 @@ function patch(i, change, tag) {
 /* reference targets for this category first, then the other curves on the graph */
 function goals(a) {
   const rig = ctx.rigOf(a), out = [];
-  for (const t of ctx.targets()) {
-    const rigs = Object.keys(t.rigs);
+  for (const ref of ctx.targets()) {
+    const rigs = Object.keys(ref.rigs);
     const r = rigs.includes(rig) ? rig : rigs[0];
-    out.push({ id: `t:${t.id}`, label: `${t.label}${r === rig ? '' : ` (${r} RIG)`}`, match: r === rig, on: t.on, load: () => t.load(r), show: t.show });
+    out.push({ id: `t:${ref.id}`, label: r === rig ? ref.label : t('{goal} ({rig} RIG)', { goal: ref.label, rig: r }), match: r === rig, on: ref.on, load: () => ref.load(r), show: ref.show });
   }
   for (const b of ctx.S.active.values()) {
     if (b === a) continue;
@@ -129,17 +130,17 @@ async function runAuto() {
   btn.disabled = true;
   try {
     const target = await goal.load();
-    if (!target?.length) { ctx.toast('TARGET DID NOT LOAD — TRY AGAIN', true); return; }
+    if (!target?.length) { ctx.toast(t('TARGET DID NOT LOAD — TRY AGAIN'), true); return; }
     if (curId !== id || !ctx.S.active.has(id)) return; // user moved on while it loaded
     const filters = autoEq(soft(a.grid), soft(target), ctx.GRID, {
       maxFilters: +$('#eq-n').value, freqMax: +$('#eq-top').value,
     });
-    if (!filters.length) { ctx.toast('ALREADY MATCHES THIS TARGET'); return; }
+    if (!filters.length) { ctx.toast(t('ALREADY MATCHES THIS TARGET')); return; }
     goal.show?.();
     selected = -1;
     commit(filters, { on: true });
-    if (goal.match) ctx.toast(`AUTOEQ DONE — ${filters.length} FILTERS`);
-    else ctx.toast('DIFFERENT RIGS — TREAT THIS EQ AS A ROUGH GUIDE', true);
+    if (goal.match) ctx.toast(t('AUTOEQ DONE — {n} FILTERS', { n: filters.length }));
+    else ctx.toast(t('DIFFERENT RIGS — TREAT THIS EQ AS A ROUGH GUIDE'), true);
   } finally { btn.disabled = false; }
 }
 
@@ -155,7 +156,9 @@ async function renderScore(a) {
   const raw = matchRms(a.grid, target, ctx.GRID);
   const d = eqGridFor(a.item.id);
   const now = d ? matchRms(a.grid.map((v, i) => v + d[i]), target, ctx.GRID) : null;
-  out.textContent = `OFF TARGET BY ${raw.toFixed(1)} dB` + (now == null ? '' : ` → ${now.toFixed(1)} dB WITH EQ`);
+  out.textContent = now == null
+    ? t('OFF TARGET BY {db} dB', { db: raw.toFixed(1) })
+    : t('OFF TARGET BY {db} dB → {eq} dB WITH EQ', { db: raw.toFixed(1), eq: now.toFixed(1) });
 }
 
 /* ---------------- panel ---------------- */
@@ -174,7 +177,7 @@ function renderRows(filters) {
     body.textContent = '';
     filters.forEach((_, i) => {
       const num = (key, label, attrs) => ctx.el('td', {}, [ctx.el('input', {
-        class: 'inp eq-num', type: 'number', inputmode: 'decimal', 'data-k': key, 'aria-label': `${label}, filter ${i + 1}`, ...attrs,
+        class: 'inp eq-num', type: 'number', inputmode: 'decimal', 'data-k': key, 'aria-label': label, ...attrs,
         onchange: e => {
           const v = e.target.valueAsNumber;
           if (Number.isFinite(v)) patch(i, { [key]: v }); else renderEq();
@@ -183,13 +186,13 @@ function renderRows(filters) {
       body.append(ctx.el('tr', { onpointerdown: () => select(i), onfocusin: () => select(i) }, [
         ctx.el('td', {}, [ctx.el('button', { class: 'eq-on', type: 'button', role: 'switch', onclick: () => patch(i, { on: !filtersNow()[i].on }) })]),
         ctx.el('td', {}, [ctx.el('select', {
-          class: 'inp inp-sel eq-type', 'aria-label': `Type, filter ${i + 1}`, onchange: e => patch(i, { type: e.target.value }),
-        }, FILTER_TYPES.map(t => ctx.el('option', { value: t, text: TYPE_LABEL[t] })))]),
-        num('freq', 'Frequency in Hz', { min: LIMITS.freq[0], max: LIMITS.freq[1], step: 'any' }),
-        num('gain', 'Gain in dB', { min: LIMITS.gain[0], max: LIMITS.gain[1], step: 'any' }),
-        num('q', 'Q', { min: LIMITS.q[0], max: LIMITS.q[1], step: 'any' }),
+          class: 'inp inp-sel eq-type', 'aria-label': t('Type, filter {i}', { i: i + 1 }), onchange: e => patch(i, { type: e.target.value }),
+        }, FILTER_TYPES.map(k => ctx.el('option', { value: k, text: t(TYPE_LABEL[k]) })))]),
+        num('freq', t('Frequency in Hz, filter {i}', { i: i + 1 }), { min: LIMITS.freq[0], max: LIMITS.freq[1], step: 'any' }),
+        num('gain', t('Gain in dB, filter {i}', { i: i + 1 }), { min: LIMITS.gain[0], max: LIMITS.gain[1], step: 'any' }),
+        num('q', t('Q, filter {i}', { i: i + 1 }), { min: LIMITS.q[0], max: LIMITS.q[1], step: 'any' }),
         ctx.el('td', {}, [ctx.el('button', {
-          class: 'lg-x', type: 'button', text: '✕', 'aria-label': `Remove filter ${i + 1}`,
+          class: 'lg-x', type: 'button', text: '✕', 'aria-label': t('Remove filter {i}', { i: i + 1 }),
           onclick: () => { selected = -1; commit(filtersNow().filter((_, k) => k !== i)); },
         })]),
       ]));
@@ -202,7 +205,7 @@ function renderRows(filters) {
     const on = tr.querySelector('.eq-on');
     on.textContent = String(i + 1);
     on.setAttribute('aria-checked', String(f.on));
-    on.setAttribute('aria-label', `Filter ${i + 1}`);
+    on.setAttribute('aria-label', t('Filter {i}', { i: i + 1 }));
     tr.querySelector('.eq-type').value = f.type;
     for (const inp of tr.querySelectorAll('.eq-num')) {
       const k = inp.dataset.k;
@@ -231,7 +234,7 @@ export function renderEq() {
   const bypass = $('#eq-bypass');
   bypass.disabled = !filters.length;
   bypass.setAttribute('aria-pressed', String(!!e?.on && filters.length > 0));
-  bypass.textContent = e?.on && filters.length ? 'EQ ON' : 'EQ OFF';
+  bypass.textContent = e?.on && filters.length ? t('EQ ON') : t('EQ OFF');
   if (!a) { layoutNodes(); return; }
 
   fill($('#eq-curve'), [...S.active.values()].map(x => [x.item.id, `${x.num} · ${x.item.disp} — ${x.item.db.name}`]), curId);
@@ -247,7 +250,7 @@ export function renderEq() {
   if (selected >= filters.length) selected = -1;
   $('#eq-table').hidden = !filters.length;
   renderRows(filters);
-  $('#eq-pre').textContent = `PREAMP ${preampFor(filters).toFixed(1)} dB`;
+  $('#eq-pre').textContent = t('PREAMP {db} dB', { db: preampFor(filters).toFixed(1) });
   $('#eq-clear').disabled = !filters.length;
   $('#eq-add').disabled = filters.length >= MAX_FILTERS;
   const usable = filters.some(f => f.on);
@@ -281,9 +284,9 @@ function layoutNodes() {
     g.setAttribute('transform', `translate(${x(f.freq).toFixed(1)} ${cy.toFixed(1)})`);
     g.setAttribute('class', `eq-node${i === selected ? ' sel' : ''}${f.on ? '' : ' off'}`);
     g.style.setProperty('--c', a.color);
-    g.setAttribute('aria-label', `Filter ${i + 1}, ${TYPE_LABEL[f.type].toLowerCase()}. Arrow keys move it, Delete removes it`);
+    g.setAttribute('aria-label', t('Filter {i}, {type}. Arrow keys move it, Delete removes it', { i: i + 1, type: t(TYPE_LABEL[f.type]).toLowerCase() }));
     g.setAttribute('aria-valuenow', String(f.gain));
-    g.setAttribute('aria-valuetext', `${f.freq} hertz, ${f.gain} decibels`);
+    g.setAttribute('aria-valuetext', t('{f} hertz, {g} decibels', { f: f.freq, g: f.gain }));
   });
 }
 
@@ -344,8 +347,10 @@ function importText(text) {
     commit(filters, { on: true });
     $('#eq-import').hidden = true;
     $('#eq-paste').value = '';
-    ctx.toast(`${filters.length} FILTERS IMPORTED${skipped ? ` · ${skipped} SKIPPED` : ''}`, skipped > 0);
-  } catch (e) { ctx.toast(e.message, true); }
+    ctx.toast(skipped
+      ? t('{n} FILTERS IMPORTED · {bad} SKIPPED', { n: filters.length, bad: skipped })
+      : t('{n} FILTERS IMPORTED', { n: filters.length }), skipped > 0);
+  } catch (e) { ctx.toast(t(e.message), true); }
 }
 
 /* ---------------- wiring ---------------- */
@@ -367,8 +372,8 @@ export function initEq(context) {
     commit([...filtersNow(), { type: 'PK', freq: 1000, gain: 0, q: 1, on: true }], { on: true });
   });
   on('#eq-copy', 'click', async () => {
-    try { await navigator.clipboard.writeText(exportText().text); ctx.toast('EQ COPIED'); }
-    catch { ctx.toast('COPY BLOCKED BY THE BROWSER — USE DOWNLOAD', true); }
+    try { await navigator.clipboard.writeText(exportText().text); ctx.toast(t('EQ COPIED')); }
+    catch { ctx.toast(t('COPY BLOCKED BY THE BROWSER — USE DOWNLOAD'), true); }
   });
   on('#eq-save', 'click', () => {
     const { file, text } = exportText();
@@ -383,7 +388,7 @@ export function initEq(context) {
     const f = e.target.files[0];
     e.target.value = ''; // picking the same file again must fire change
     if (!f) return;
-    if (f.size > 512 * 1024) { ctx.toast('FILE TOO LARGE FOR AN EQ', true); return; }
+    if (f.size > 512 * 1024) { ctx.toast(t('FILE TOO LARGE FOR AN EQ'), true); return; }
     importText(await f.text());
   });
   document.addEventListener('keydown', e => {
