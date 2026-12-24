@@ -60,6 +60,8 @@ then `systemctl --user daemon-reload && systemctl --user restart grf-compare.ser
 - squig.link-style SVG chart: normalization for fair rig comparison, smoothing, ±dB zoom, crosshair inspector
 - **Equalizer**: AutoEQ any curve toward a reference target or another model on the graph, then fine-tune by dragging the numbered points (or focus one and use the arrow keys); undo/redo included
 - **EQ import / export**: Equalizer APO, Peace, Poweramp, AutoEq, REW, Wavelet / JamesDSP GraphicEQ, squig.link and JSON in; Equalizer APO / Poweramp, GraphicEQ and squig.link out, with a pre-amp that prevents clipping
+- **Match & rank**: a 0–100 match score per curve, a band-by-band difference, and the Harman preference estimate where it is valid (711 IEMs against Harman IE 2019, headphones against the Harman target); then rank the enabled databases by closeness to a target or to another model, with CSV download
+- **Listen**: play pink noise or your own file through the EQ, switch between EQ and original at matched loudness, or run a blind test
 - Share URLs (including EQ), dark mode, persistent settings
 
 ## Data
@@ -99,7 +101,7 @@ Manual step per deployment: verify the site in Google Search Console and submit 
 ## Tests
 
 ```bash
-node test/fr-core.test.mjs && node test/eq-core.test.mjs && node test/icons.test.mjs && node test/server.smoke.mjs
+node test/fr-core.test.mjs && node test/eq-core.test.mjs && node test/score-core.test.mjs && node test/icons.test.mjs && node test/server.smoke.mjs
 ```
 
 ## Credits
