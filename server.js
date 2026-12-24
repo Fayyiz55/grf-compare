@@ -25,6 +25,9 @@ const SITES_URL = 'https://squig.link/squigsites.json';
 /* pin the public origin (canonical, og:url, sitemap) when behind a proxy or
    serving a domain the Host header doesn't reflect — e.g. SITE_ORIGIN=https://grf.example.com */
 const SITE_ORIGIN = (process.env.SITE_ORIGIN || '').replace(/\/+$/, '');
+/* when the app is mounted inside another site: where its "back to site" strip
+   links, e.g. HOME_URL=/ . Unset = no strip. */
+const HOME_URL = /^(\/(?!\/)|https?:\/\/)/.test(process.env.HOME_URL || '') ? process.env.HOME_URL : '';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -287,7 +290,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
-  "connect-src 'self'",
+  /* the CDN hosts are here for sw.js: its fetches fall under connect-src */
+  "connect-src 'self' https://cdn.tailwindcss.com https://fonts.googleapis.com https://fonts.gstatic.com",
   "manifest-src 'self'",
   "base-uri 'self'",
   "form-action 'none'",
@@ -370,7 +374,7 @@ function socialTags(origin) {
     `<meta property="og:image" content="${o}/icons/og-image.png">`,
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
-    '<meta property="og:image:alt" content="Three overlaid frequency-response curves on an ivory card — the GRF Compare chart">',
+    '<meta property="og:image:alt" content="Three overlaid frequency-response curves on a navy card — the GRF Compare chart">',
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${escAttr(OG_TITLE)}">`,
     `<meta name="twitter:description" content="${escAttr(OG_DESC)}">`,
@@ -389,7 +393,10 @@ function indexPage(origin) {
       _idxStamp = stamp;
     }
   } catch { return null; }
-  return _idxSrc.replace('<!--grf-social-->', socialTags(origin));
+  const home = HOME_URL
+    ? `<a class="site-strip" href="${escAttr(HOME_URL)}"><span class="site-tag">Terpaling Audio</span><span class="site-back">← Back to site</span></a>`
+    : '';
+  return _idxSrc.replace('<!--grf-social-->', socialTags(origin)).replace('<!--grf-home-->', home);
 }
 
 function robotsTxt(origin) {

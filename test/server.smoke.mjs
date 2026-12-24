@@ -10,7 +10,9 @@ const ROOT = join(__dirname, '..');
    spawning on a busy port dies EADDRINUSE while up() probes the wrong process */
 const PORT = Number(process.env.PORT) || 3120;
 
-const proc = spawn('node', [join(ROOT, 'server.js')], { stdio: ['ignore', 'pipe', 'pipe'] });
+const proc = spawn('node', [join(ROOT, 'server.js')], {
+  stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(PORT), HOME_URL: '/' },
+});
 proc.stderr.on('data', d => process.stderr.write('[srv] ' + d));
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -96,12 +98,19 @@ try {
   ok('JSON-LD WebSite schema', p12.includes('application/ld+json') && p12.includes('"@type":"WebSite"'));
   ok('one h1 on the page', (p12.match(/<h1[\s>]/g) || []).length === 1);
 
+  // 12b. mounted inside another site: back link + no root-absolute API calls
+  ok('HOME_URL stamps the back-to-site strip', p12.includes('<a class="site-strip" href="/">') && !p12.includes('<!--grf-home-->'));
+  const js = await (await fetch(`http://localhost:${PORT}/app.js`)).text();
+  ok('app.js calls the API relative to its mount path', js.includes('./api/sites') && !/['"`]\/api\//.test(js));
+
   // 13. security headers on every response
   ok('CSP + nosniff + referrer policy',
     !!r12.headers.get('content-security-policy') &&
     r12.headers.get('x-content-type-options') === 'nosniff' &&
     r12.headers.get('referrer-policy') === 'strict-origin-when-cross-origin');
   ok('CSP allows the tailwind CDN runtime', (r12.headers.get('content-security-policy') || '').includes('cdn.tailwindcss.com'));
+  const swCsp = (await fetch(`http://localhost:${PORT}/sw.js`)).headers.get('content-security-policy') || '';
+  ok('service worker may refetch the CDN script and fonts', /connect-src[^;]*cdn\.tailwindcss\.com[^;]*fonts\.gstatic\.com/.test(swCsp));
 
   // 14. method gate: mutating verbs rejected, OPTIONS preflight answered
   const post = await fetch(`http://localhost:${PORT}/`, { method: 'POST' });

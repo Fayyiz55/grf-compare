@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,15 +9,15 @@
   <!--canonical + social cards: absolute URLs are stamped in at serve time (server.js reads this marker)-->
   <!--grf-social-->
 
-  <!-- theme before first paint -->
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f0e8">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161618">
+  <!-- theme before first paint: navy unless the visitor picked light -->
+  <meta id="theme-color" name="theme-color" content="#1d253a">
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('sq-theme');
-        if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        if (t === 'dark') document.documentElement.classList.add('dark');
+        if (localStorage.getItem('sq-theme') === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.getElementById('theme-color').content = '#f7f3ea';
+        }
       } catch (e) {}
     })();
   </script>
@@ -34,7 +34,7 @@
   <!-- fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
   <!-- tailwind (utilities map to tokens) -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -71,11 +71,12 @@
     };
   </script>
 
-  <link rel="stylesheet" href="./app.css?v=22">
+  <link rel="stylesheet" href="./app.css?v=23">
 </head>
 <body class="bg-canvas text-ink font-inter">
   <noscript><div style="padding:24px;font-weight:700">GRF Compare needs JavaScript to draw graphs.</div></noscript>
 
+  <!--grf-home-->
   <!-- HEADER -->
   <header class="hdr">
     <button id="btn-menu" class="btn btn-menu shadow-sw-2" type="button" aria-label="Browse category">☰</button>
@@ -306,6 +307,6 @@
   </main>
 
   <div id="toast" class="toast shadow-sw-4" hidden></div>
-  <script type="module" src="./app.js?v=22"></script>
+  <script type="module" src="./app.js?v=23"></script>
 </body>
 </html>

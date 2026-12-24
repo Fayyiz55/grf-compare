@@ -36,11 +36,8 @@ function toast(msg, err = false) {
 function busy(on) { $('#loadbar').hidden = !on; }
 
 /* ---------------- constants ---------------- */
-const CURVE_COLORS = [
-  '#4d4dff', '#ff4438', '#0baa53', '#fb8b1e', '#a855f7',
-  '#06b6d4', '#ec4899', '#84cc16', '#f5c51d', '#14b8a6',
-  '#f97316', '#22d3ee', '#ef4444', '#8b5cf6',
-];
+/* defined per colour mode in app.css (--c1 … --c14) */
+const CURVE_COLORS = Array.from({ length: 14 }, (_, i) => `var(--c${i + 1})`);
 const MAX_ACTIVE = 14;
 /* per-category starter databases — the IEM four are the classic demo set */
 const FEATURED = {
@@ -63,7 +60,7 @@ const FEATURED = {
 };
 
 /* reviewer chip colors stay consistent across the app */
-const REV_COLORS = ['#4d4dff', '#ff4438', '#0baa53', '#fb8b1e', '#a855f7', '#06b6d4', '#ec4899', '#84cc16', '#14b8a6', '#f97316'];
+const REV_COLORS = CURVE_COLORS.slice(0, 10);
 
 /* ---------------- targets ----------------
    Reference targets are MULTI-SELECT chips (squig.link's "REFERENCE TARGETS"
@@ -154,7 +151,7 @@ function baseUrlFor(site) {
 }
 
 function loadSites() {
-  return apiJson('/api/sites').then(rows => {
+  return apiJson('./api/sites').then(rows => {
     S.sites = rows;
     S.dbs = [];
     let si = 0;
@@ -225,7 +222,7 @@ function itemsForDb(db, book) {
 
 async function ensureBook(db) {
   if (S.books.has(db.key)) return S.books.get(db.key);
-  const book = await apiJson(`/api/fetch?u=${encodeURIComponent(db.base + db.folder + 'data/phone_book.json')}`);
+  const book = await apiJson(`./api/fetch?u=${encodeURIComponent(db.base + db.folder + 'data/phone_book.json')}`);
   S.books.set(db.key, Array.isArray(book) ? book : []);
   return S.books.get(db.key);
 }
@@ -235,7 +232,7 @@ const measCache = new Map();
 async function measurementFor(it) {
   if (measCache.has(it.id)) return measCache.get(it.id);
   const load = (async () => {
-    const txt = suffix => apiText(`/api/fetch?u=${encodeURIComponent(it.txtBase + suffix)}`).catch(() => null);
+    const txt = suffix => apiText(`./api/fetch?u=${encodeURIComponent(it.txtBase + suffix)}`).catch(() => null);
     const [l, r] = await Promise.all([txt('%20L.txt'), txt('%20R.txt')]);
     const curves = [];
     /* interpToGrid extends short files flat; `full` notes whether the data
@@ -708,7 +705,7 @@ function renderChart() {
     x: PAD.l + plotW / 2, y: PAD.t + plotH / 2 + Math.min(60, plotH / 6),
     'text-anchor': 'middle', 'font-size': Math.max(24, Math.min(110, plotH / 2.6, plotW / 7)),
     fill: 'var(--ink)', opacity: 0.05,
-    'font-family': "'Space Grotesk',monospace", 'font-weight': 700, 'letter-spacing': '0.08em',
+    'font-family': "'JetBrains Mono',monospace", 'font-weight': 700, 'letter-spacing': '0.08em',
   }, 'GRF Compare'));
 
   /* x grid: a line at every squig tick; band edges + decades read stronger */
@@ -721,7 +718,7 @@ function renderChart() {
   const labelTicks = plotW >= 620 ? XTICKS : XTICKS_SM;
   for (const f of labelTicks) {
     const lab = f === 20 ? '20Hz' : f === 20000 ? '20kHz' : fmtHz(f);
-    svg.append(mkt({ x: x(f), y: H - 8, 'text-anchor': 'middle', 'font-size': 9, fill: 'var(--ink-soft)', 'font-family': "'Space Grotesk',monospace", 'font-weight': 700 }, lab));
+    svg.append(mkt({ x: x(f), y: H - 8, 'text-anchor': 'middle', 'font-size': 9, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, lab));
   }
 
   /* y grid: a line every 5 dB, a label every 10 (squig.link's rhythm) */
@@ -730,11 +727,11 @@ function renderChart() {
     svg.append(mk('line', { x1: PAD.l, y1: y(db), x2: W - PAD.r, y2: y(db), stroke: 'var(--grid-line)', 'stroke-width': 1 }));
   }
   for (let db = Math.ceil(-zm / 10) * 10; db <= zm; db += 10) {
-    svg.append(mkt({ x: PAD.l - 6, y: y(db) + 3, 'text-anchor': 'end', 'font-size': 9, fill: 'var(--ink-soft)', 'font-family': "'Space Grotesk',monospace" }, String(db)));
+    svg.append(mkt({ x: PAD.l - 6, y: y(db) + 3, 'text-anchor': 'end', 'font-size': 9, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace" }, String(db)));
   }
   /* zero line (normalization frequency level) */
   svg.append(mk('line', { x1: PAD.l, y1: y(0), x2: W - PAD.r, y2: y(0), stroke: 'var(--grid-strong)', 'stroke-width': 2 }));
-  svg.append(mkt({ x: PAD.l + 4, y: y(0) - 4, 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'Space Grotesk',monospace", 'font-weight': 700 }, `NORMALIZED @ ${fmtHz(S.settings.nf)}`));
+  svg.append(mkt({ x: PAD.l + 4, y: y(0) - 4, 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, `NORMALIZED @ ${fmtHz(S.settings.nf)}`));
 
   /* "measured on" tag, top-right like squig.link */
   const rigsInPlay = new Set();
@@ -745,7 +742,7 @@ function renderChart() {
     rigsInPlay.size > 1 ? 'CLONE IEC 711 + GRAS 5128' :
     rigsInPlay.size ? rigName([...rigsInPlay][0]) :
     rigName(S.settings.cat === 'HEADPHONE' ? 'hp' : '711');
-  svg.append(mkt({ x: W - PAD.r - 4, y: PAD.t + 10, 'text-anchor': 'end', 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'Space Grotesk',monospace", 'font-weight': 700 }, `MEASURED ON: ${rigTag}`));
+  svg.append(mkt({ x: W - PAD.r - 4, y: PAD.t + 10, 'text-anchor': 'end', 'font-size': 8.5, fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700 }, `MEASURED ON: ${rigTag}`));
 
   /* targets render UNDER the curves — dedicated group placed first; the
      async fetches fill it in later without reordering */
@@ -839,7 +836,7 @@ function toggleTarget(id) {
 const targetCache = new Map(); // url -> Promise<grid dB[]>
 function targetGrid(url) {
   if (targetCache.has(url)) return targetCache.get(url);
-  const load = apiText(`/api/fetch?u=${encodeURIComponent(url)}`)
+  const load = apiText(`./api/fetch?u=${encodeURIComponent(url)}`)
     .then(t => interpToGrid(parseTsv(t), GRID))
     .catch(() => []);
   targetCache.set(url, load);
@@ -888,7 +885,7 @@ async function drawTargets(gT, mk, mkt, x, y, W, H, PAD, gen) {
       lastLabelY = ly;
       gT.append(mkt({
         x: x(30) + 4, y: ly, 'text-anchor': 'start', 'font-size': 8.5,
-        fill: 'var(--ink-soft)', 'font-family': "'Space Grotesk',monospace", 'font-weight': 700,
+        fill: 'var(--ink-soft)', 'font-family': "'JetBrains Mono',monospace", 'font-weight': 700,
       }, `${fam.label} · ${rig === 'hp' ? 'HP' : rig.toUpperCase()}`));
     }
   }
@@ -1050,6 +1047,7 @@ $('#btn-dark').addEventListener('click', () => {
   const dark = document.documentElement.classList.toggle('dark');
   try { localStorage.setItem('sq-theme', dark ? 'dark' : 'light'); } catch {}
   $('#btn-dark').textContent = dark ? 'LIGHT' : 'DARK';
+  $('#theme-color').content = dark ? '#1d253a' : '#f7f3ea';
 });
 $('#btn-copy').addEventListener('click', async () => {
   const url = shareUrl();
