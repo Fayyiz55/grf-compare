@@ -25,6 +25,9 @@ const SITES_URL = 'https://squig.link/squigsites.json';
 /* pin the public origin (canonical, og:url, sitemap) when behind a proxy or
    serving a domain the Host header doesn't reflect — e.g. SITE_ORIGIN=https://grf.example.com */
 const SITE_ORIGIN = (process.env.SITE_ORIGIN || '').replace(/\/+$/, '');
+/* when the app is mounted inside another site: where its "back to site" strip
+   links, e.g. HOME_URL=/ . Unset = no strip. */
+const HOME_URL = /^(\/(?!\/)|https?:\/\/)/.test(process.env.HOME_URL || '') ? process.env.HOME_URL : '';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -78,6 +81,13 @@ function hostAllowed(hostname) {
     if (hostname === suffix || hostname.endsWith('.' + suffix)) return true;
   }
   return false;
+}
+
+/* GitHub hosts everything, so only the AutoEq measurements pass there */
+function urlAllowed(u) {
+  if (u.hostname === 'raw.githubusercontent.com')
+    return /^\/jaakkopasanen\/AutoEq\/[0-9a-f]{40}\/measurements\//.test(u.pathname);
+  return hostAllowed(u.hostname);
 }
 
 function refreshWhitelist() {
@@ -138,7 +148,7 @@ async function upstream(url, { timeout = 15000 } = {}) {
       /* every hop must re-pass the same gates as the original request —
          otherwise one open redirect turns the proxy into an intranet pivot */
       if (loc.protocol !== 'https:') throw new Error(`insecure redirect to ${loc.protocol}//${loc.host}`);
-      if (!hostAllowed(loc.hostname)) throw new Error(`redirect host not allowed: ${loc.hostname}`);
+      if (!urlAllowed(loc)) throw new Error(`redirect host not allowed: ${loc.hostname}`);
       target = loc.href;
       continue;
     }
@@ -153,7 +163,7 @@ async function proxyFetch(url, ttlMs) {
   if (hit && Date.now() - hit.t < ttlMs) return { body: Buffer.from(hit.b64, 'base64'), ct: hit.ct, cached: true };
   try {
     const body = await upstream(url);
-    const ct = url.endsWith('.txt') ? 'text/plain; charset=utf-8' :
+    const ct = /\.(txt|csv)$/.test(url) ? 'text/plain; charset=utf-8' :
       /\.json($|\?)/.test(url) ? 'application/json; charset=utf-8' :
       (hit && hit.ct) || 'application/octet-stream';
     cacheWrite(url, { t: Date.now(), ct, b64: body.toString('base64') });
@@ -287,7 +297,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
-  "connect-src 'self'",
+  /* the CDN hosts are here for sw.js: its fetches fall under connect-src */
+  "connect-src 'self' https://cdn.tailwindcss.com https://fonts.googleapis.com https://fonts.gstatic.com",
   "manifest-src 'self'",
   "base-uri 'self'",
   "form-action 'none'",
@@ -370,7 +381,7 @@ function socialTags(origin) {
     `<meta property="og:image" content="${o}/icons/og-image.png">`,
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
-    '<meta property="og:image:alt" content="Three overlaid frequency-response curves on an ivory card — the GRF Compare chart">',
+    '<meta property="og:image:alt" content="Three overlaid frequency-response curves on a navy card — the GRF Compare chart">',
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${escAttr(OG_TITLE)}">`,
     `<meta name="twitter:description" content="${escAttr(OG_DESC)}">`,
@@ -389,7 +400,10 @@ function indexPage(origin) {
       _idxStamp = stamp;
     }
   } catch { return null; }
-  return _idxSrc.replace('<!--grf-social-->', socialTags(origin));
+  const home = HOME_URL
+    ? `<a class="site-strip" href="${escAttr(HOME_URL)}"><span class="site-tag">Terpaling Audio</span><span class="site-back">← Back to site</span></a>`
+    : '';
+  return _idxSrc.replace('<!--grf-social-->', socialTags(origin)).replace('<!--grf-home-->', home);
 }
 
 function robotsTxt(origin) {
@@ -428,7 +442,7 @@ Self-hosted, zero-dependency Node app; the page is a PWA and works offline.
 
 - [GET /api/sites](${o}/api/sites): reviewer/database index - every supported squig site with its db folders and measurement rigs.
 - [GET /api/model?name=...](${o}/api/model?name=X): aggregate lookup - scans every reviewer catalog for a model and returns per-match reviewer, rig, brand/model, measurement file and L/R channel curves as [freq, dB] pairs. Options: data=0 (metadata only), limit (default 40, max 200), types=IEMs,Headphones, books=cached (scan only cached catalogs, zero upstream).
-- [GET /api/fetch?u=...](${o}/api/fetch?u=X): cached proxy for whitelisted squig.link / hangout.audio URLs (https only, disk-cached, stale-serving).
+- [GET /api/fetch?u=...](${o}/api/fetch?u=X): cached proxy for whitelisted squig.link / hangout.audio URLs and AutoEq measurement files (https only, disk-cached, stale-serving).
 - [GET /healthz](${o}/healthz): liveness.
 
 Measurement data © the respective squig.link reviewers, proxied from their public phone books and measurement .txt files.
@@ -471,9 +485,9 @@ const server = http.createServer(async (req, res) => {
       try { parsed = new URL(target); } catch { return send(res, 400, 'bad u', { 'Content-Type': 'text/plain' }); }
       if (parsed.protocol !== 'https:')
         return send(res, 400, 'https only', { 'Content-Type': 'text/plain' });
-      if (!hostAllowed(parsed.hostname))
+      if (!urlAllowed(parsed))
         return send(res, 403, 'host not allowed', { 'Content-Type': 'text/plain' });
-      const ttl = /\.txt($|\?)/.test(parsed.pathname) ? TTL_TXT : TTL_BOOK;
+      const ttl = /\.(txt|csv)($|\?)/.test(parsed.pathname) ? TTL_TXT : TTL_BOOK;
       /* fetch/cache the PARSED url: canonical cache keys, and what was
          validated is exactly what gets dialed */
       const { body, ct, cached, stale } = await proxyFetch(parsed.href, ttl);

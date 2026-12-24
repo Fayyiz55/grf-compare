@@ -24,9 +24,9 @@ for (const [name, w, h, px = null, py = null] of [
   }
   const raw = zlib.inflateSync(Buffer.concat(idat));
   ok(`${name} IDAT inflates to ${rawLen}`, raw.length === rawLen, `${raw.length}`);
-  // background pixel near (w/2, h*0.18) must be ivory (below it lies the curve)
+  // background pixel near (w/2, h*0.18) must be navy (below it lies the curve)
   const bOff = 1 + Math.floor(py ?? h * 0.14) * (1 + w * 4) + Math.floor(px ?? w / 2) * 4;
-  ok(`${name} ivory bg`, raw[bOff] === 0xf0 && raw[bOff + 1] === 0xf0 && raw[bOff + 2] === 0xe8, `@${bOff}: ${raw[bOff]},${raw[bOff + 1]},${raw[bOff + 2]}`);
+  ok(`${name} navy bg`, raw[bOff] === 0x1d && raw[bOff + 1] === 0x25 && raw[bOff + 2] === 0x3a, `@${bOff}: ${raw[bOff]},${raw[bOff + 1]},${raw[bOff + 2]}`);
 }
 
 console.log(`\n${pass}/${pass + fail}`);
